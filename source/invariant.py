@@ -38,7 +38,8 @@ def initInvariant(common_env: VerificationEnvironment, filtertype) -> tuple[AuxV
     invariant: ObservationList = ObservationList(combined_name="trg_equiv")
     to_expand = []
 
-    aux_var_dict: AuxVarDict = get_aux_vars_from_config(CONF)
+    # aux_var_dict: AuxVarDict = get_aux_vars_from_config(CONF)
+    aux_var_dict = AuxVarDict()
 
     for mem in memories:
         to_expand.append(mem.to_to_expand())

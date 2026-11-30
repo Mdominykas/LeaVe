@@ -25,10 +25,12 @@ def log(msg):
         ctr += 1
 
 
-def expandArrays(folder, toExpand):
+@typechecked
+def expandArrays(folder, toExpand, auxVars: AuxVarDict):
     for v in toExpand:
         mult = v.get("mult")
         if mult == "true":
+            assert False, "I don't think this gets used"
             print(mult)
             print(v)
             filename = v.get("filename")
@@ -90,6 +92,7 @@ def expandArrays(folder, toExpand):
                 expansion += f"\tassign {var}[{array}_i*{array}_DIM1 +: {array}_DIM1] = {array}[{array}_i];\n"
                 expansion += "end endgenerate\n\n"
             else:
+                assert False, "I don't think this gets used"
                 if getIndexMetaVariables(var) != set("j"):
                     print(f"Var field {var} must contain only the metavariable \"j\"")
                     exit(1)
@@ -121,7 +124,7 @@ def preprocessing(common_env: VerificationEnvironment, base_ver_env: Verificatio
     ## 1. Expanding arrays
     if to_expand != None and len(to_expand) > 0:
         log(f"Expanding arrays in {CONF.module}")
-        expandArrays(common_env.target_str(), to_expand)
+        expandArrays(common_env.target_str(), to_expand, auxVars)
 
     
     precomputing(src_observations, invariant, state_assumptions, inductive_state_invariant, auxVars, delayed_check_str, common_env, base_ver_env, ind_ver_env, usePredictor)

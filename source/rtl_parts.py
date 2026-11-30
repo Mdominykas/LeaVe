@@ -50,6 +50,10 @@ class RTLMemory:
     def to_aux_var(self, i) -> AuxVar:
         new_name = id2val(self.id) + "_" + str(i)
         return AuxVar(new_name, self.width, new_name)
+    
+    def full_aux_var(self) -> AuxVar:
+        self.id.split(".")[0]
+        pass
 
     @typechecked
     def to_invariant(self, i: int) -> Observation:

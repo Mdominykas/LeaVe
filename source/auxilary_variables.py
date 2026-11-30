@@ -61,8 +61,7 @@ def get_aux_vars_from_config(conf: ConfCls) -> AuxVarDict:
         var_id =  entry.get("id")
         assert var_id is not None, "Auxilary variable is without an id"
 
-        # TODO: this seems like a terrible, legacy approach that could lead to a lot of bugs.
-        # Sadly,to fix it one needs to go through a lot of configuration files
+        # TODO: remove this part after getting rid of configuration file (it is supposed to be done automatically)
         width = entry.get("width")
         if width is None:
             width = 1

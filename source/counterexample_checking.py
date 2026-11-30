@@ -96,8 +96,6 @@ class VCDAnalyzer:
 
 
 
-
-## Variables (TODO MG: Move to config)
 ctr = 0
 
 def log(msg):

@@ -7,6 +7,7 @@ import uuid
 from typeguard import typechecked
 import yaml
 import json
+import difflib
 from optparse import OptionParser
 from lark import Lark, tree, Token, Visitor
 import math
@@ -553,7 +554,8 @@ def createModule(outFolder: str, module: str, obs_dict: PreparedObservationList|
 
     for obs_atom in obs_dict.get_all_blocks():
         for v in collectVars(obs_atom.expr):
-            assert v in inputs_dict.ids, "Variable {v} not in dictionary of auxiliary variables"
+            assert v in inputs_dict.ids, "{} is not an auxiliary variable (close matches: {})".format(v, ", ".join(difflib.get_close_matches(v, inputs_dict.ids)) or "none")
+            # assert v in inputs_dict.ids, "Variable {v} not in dictionary of auxiliary variables"
             var = inputs_dict.get_aux_var(v)
             if var.width == 1:
                 input_vars.add(v)
@@ -588,7 +590,7 @@ def createModule(outFolder: str, module: str, obs_dict: PreparedObservationList|
 @typechecked
 def inlineObservations(yosys_cmd_manager: YosysCommandManager, outFolder, aux_var_dict: AuxVarDict, observations: ObservationList, module, prefix) -> PreparedObservationList:
     print("STARTING FOR PREFIX: ", prefix)
-    obs_list = initObservations(observations, aux_var_dict, prefix)
+    obs_list = initObservations(observations, prefix)
     if len(obs_list.get_observation_list()) > 0:
         ### 4. Create observation module
         createModule(outFolder, module, obs_list, aux_var_dict, "{}".format(prefix))
@@ -600,7 +602,7 @@ def inlineObservations(yosys_cmd_manager: YosysCommandManager, outFolder, aux_va
 @typechecked
 def inline_initial_state_vars(yosys_cmd_manager: YosysCommandManager, outFolder, aux_var_dict: AuxVarDict, variables, module: str, combined_name: str, prefix: str) -> InitialStateConstraintList:
     ### 3. Build observation dictionary and update auxVars dictionary
-    vars_dict = init_initial_state_vars(variables, aux_var_dict, combined_name, prefix)
+    vars_dict = init_initial_state_vars(variables, combined_name, prefix)
     
     if len(vars_dict.constraints) > 0:
         ### 4. Create observation module 
@@ -612,7 +614,7 @@ def inline_initial_state_vars(yosys_cmd_manager: YosysCommandManager, outFolder,
 @typechecked
 def inlinePipelineInvs(yosys_cmd_manager: YosysCommandManager, outFolder, aux_var_dict: AuxVarDict, invariants: ObservationList, module: str, prefix: str) -> PreparedObservationList:
     ### 3. Build observation dictionary and update auxVars dictionary
-    invs_list = initObservations(invariants, aux_var_dict, prefix)
+    invs_list = initObservations(invariants, prefix)
     
     if len(invs_list.get_observation_list()) > 0:
         ### 4. Create observation module 
@@ -738,7 +740,7 @@ def verify(specific_env: VerificationEnvironment, trgObservations: ObservationLi
         wire_name = "trg_equiv"
     print("Starting Verification")
  
-    obs_list = initObservations(trgObservations, AuxVarDict(), observation_prefix)
+    obs_list = initObservations(trgObservations, observation_prefix)
  
     new_goal = ""
     if len(obs_list.observations) > 0:

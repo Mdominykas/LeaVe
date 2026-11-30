@@ -37,10 +37,9 @@ class StringYosysCommand(YosysCommand):
         return self.cmd_str
 
 
-# TODO: Ican start using this thing instead of manual
+# TODO: I can start using this thing instead of manual
 class YosysSMTCommandManager:
     def __init__(self, yosys_smtbmc_path):
-        # TODO: rewrite with a map, if I end up using this thing, cause that can prevent some errors
         self.options = []
         self.set_solver("yices")
         self.set_no_init()
@@ -197,9 +196,6 @@ class YosysCommandManager:
         else:
             prefix = ""
         self.cmds.append(StringYosysCommand(prefix + "opt"))
-
-    # TODO: memory is specific to LeaVe
-
 
     def add_techmap(self):
         self.cmds.append(StringYosysCommand("techmap"))

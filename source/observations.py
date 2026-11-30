@@ -284,25 +284,17 @@ class PreparedObservationList:
 
 
 @typechecked
-def initObservations(observations: ObservationList, aux_var_dict: AuxVarDict, prefix: str) -> PreparedObservationList:
+def initObservations(observations: ObservationList, prefix: str) -> PreparedObservationList:
     prepared_observations = PreparedObservationList(combined_name=observations.combined_name)
     for obs in observations.get_observation_list():
         cond_var = "{}_{}_cond".format(obs.id, prefix)
         cond = PreparedObservationAtom(cond_var, obs.cond, 1)
         attrs = []
         for (idx, attr) in enumerate(obs.attrs):
-            # TODO: I asume that for observations and invariants init is always False
+            # TODO: I assume that for observations and invariants init is always False
             arg_var = "{}_{}_arg{}".format(obs.id, prefix, idx)
             attrs.append(PreparedObservationAtom(arg_var, attr.value, attr.width, init=attr.init))
         prepared_observations.add_observation(PreparedObservation(obs.id, cond, attrs, init=obs.init))
-        
-    ##### 3. Update auxVars dictionary
-    for obs in prepared_observations.get_observation_list():
-        for obs_atom in [obs.cond] + obs.attrs:
-            for var in collectVars(obs_atom.expr):
-                # TODO: We will only add auxiliary variables with width 1. It seems like a bug, but I should fix that later
-                if var not in aux_var_dict.ids:
-                    aux_var_dict.add_aux_var_if_none(AuxVar(var, 1, var))
 
     return prepared_observations
 
@@ -352,7 +344,7 @@ class InitialStateConstraintList:
 
 
 @typechecked
-def init_initial_state_vars(variables: List[dict], aux_var_dict: AuxVarDict, combined_name: str, prefix: str) -> InitialStateConstraintList:
+def init_initial_state_vars(variables: List[dict], combined_name: str, prefix: str) -> InitialStateConstraintList:
     ##### 1. Parse state variables 
     constraints = InitialStateConstraintList(combined_name=combined_name)
     # I am having a set here, because this is the only place that deals with state vars
@@ -374,10 +366,6 @@ def init_initial_state_vars(variables: List[dict], aux_var_dict: AuxVarDict, com
         if isinstance(val, str) and 'b' in val:
             val = int(val.split("'b")[1], 2)
         constraints.add_constraint(InitialStateConstraint(id, var, expr, width, val))
-
-    for var in constraints.collect_vars_from_expressions():
-        if var not in aux_var_dict.ids:
-            aux_var_dict.add_aux_var_if_none(AuxVar(var, 1, var))
 
     return constraints
 

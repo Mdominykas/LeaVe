@@ -26,7 +26,7 @@ class RTLVariable:
 
     @typechecked
     def to_aux_var(self) -> AuxVar:
-        new_name = id2val(escape_id(self.id))
+        new_name = id2val(self.id)
         return AuxVar(new_name, self.width, new_name)
 
     @typechecked

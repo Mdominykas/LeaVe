@@ -65,9 +65,6 @@ class ConfCls:
     # inputs
     inputs = []
 
-    # auxiliary variables
-    auxiliaryVariables = []
-
     # preprocessing
     expandArrays = []
 

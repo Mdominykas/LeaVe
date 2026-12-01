@@ -5,7 +5,7 @@ import time
 from typing import List
 
 from typeguard import typechecked
-from auxilary_variables import AuxVarDict, get_aux_vars_from_config
+from auxilary_variables import AuxVarDict
 from config import CONF
 from observations import Observation, ObservationList, PreparedObservationList
 from rtl_parts import RTLMemory
@@ -38,7 +38,6 @@ def initInvariant(common_env: VerificationEnvironment, filtertype) -> tuple[AuxV
     invariant: ObservationList = ObservationList(combined_name="trg_equiv")
     to_expand = []
 
-    # aux_var_dict: AuxVarDict = get_aux_vars_from_config(CONF)
     aux_var_dict = AuxVarDict()
 
     for mem in memories:

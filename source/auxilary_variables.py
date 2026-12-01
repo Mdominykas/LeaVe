@@ -67,25 +67,3 @@ class AuxVarDict:
         else:
             old_aux_var = self.get_aux_var(aux_var.id)
             assert aux_var == old_aux_var, "aux vars are different: old={}, new={}".format(old_aux_var, aux_var)
-
-
-@typechecked
-def get_aux_vars_from_config(conf: ConfCls) -> AuxVarDict:
-    aux_var_dict = AuxVarDict()
-    for entry in conf.auxiliaryVariables:
-        var_id =  entry.get("id")
-        assert var_id is not None, "Auxilary variable is without an id"
-
-        # TODO: remove this part after getting rid of configuration file (it is supposed to be done automatically)
-        width = entry.get("width")
-        if width is None:
-            width = 1
-        
-        var_value = entry.get("value")
-        if var_value is None:
-            var_value = var_id
-        
-        aux_var_dict.add_aux_var(AuxVar(var_id, width, var_value))
-    return aux_var_dict
-
-

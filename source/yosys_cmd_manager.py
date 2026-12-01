@@ -366,12 +366,11 @@ class YosysCommandManager:
             # Memories: name width size filename
             if parts[0] == "Memories":
                 id = parts[1]
-                if id not in CONF.memoryList:
-                    if (not id.count("$")) and (not (id.startswith("_") and id.endswith("_"))):
-                        width = int(parts[2])
-                        size = int(parts[3])
-                        filename = (parts[4].replace("\n", "")).split("/")[-1]
-                        memories.append(RTLMemory(id, width, size, filename))
+                if (not id.count("$")) and (not (id.startswith("_") and id.endswith("_"))):
+                    width = int(parts[2])
+                    size = int(parts[3])
+                    filename = (parts[4].replace("\n", "")).split("/")[-1]
+                    memories.append(RTLMemory(id, width, size, filename))
             # create the invariants for registers 
             # Registers: name width
             elif parts[0] == "Variables":

@@ -27,6 +27,21 @@ class AuxVarDict:
     def __init__(self):
         self.aux_vars = []
         self.ids = set()
+        self.flat_arrays: dict[str, tuple[str, int]] = {}   # array or flat-wire name -> (flat wire, width)
+
+    @typechecked
+    def add_flat_array(self, array: str, flat: str, width: int) -> None:
+        for local in (array, flat):
+            assert self.flat_arrays.get(local, (flat, width)) == (flat, width), f"{local} is flattened in two different ways"
+            self.flat_arrays[local] = (flat, width)
+
+    @typechecked
+    def resolve_flat(self, name: str) -> None:
+        # handles \path.arr_flat, and \path.arr as an alias of it; the path comes from the name itself
+        prefix, dot, local = name.rpartition(".")
+        if name not in self.ids and local in self.flat_arrays:
+            flat, width = self.flat_arrays[local]
+            self.add_aux_var(AuxVar(name, width, prefix + dot + flat))
 
     @typechecked
     def add_aux_var(self, aux_var: AuxVar, okay_if_identical_exists=True) -> None:

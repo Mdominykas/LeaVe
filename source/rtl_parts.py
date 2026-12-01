@@ -51,8 +51,13 @@ class RTLMemory:
         new_name = id2val(self.id) + "_" + str(i)
         return AuxVar(new_name, self.width, new_name)
     
+    def to_flat_alias(self) -> AuxVar:
+        # lets expressions name the whole array (e.g. \core0.REG1) by connecting it to the flat wire
+        name = id2val(self.id)
+        return AuxVar(name, self.width * self.size, name + "_flat")
+    
     def full_aux_var(self) -> AuxVar:
-        self.id.split(".")[0]
+        id2val(self.id.split(".")[0]) + "." + ""
         pass
 
     @typechecked

@@ -42,6 +42,11 @@ def initInvariant(common_env: VerificationEnvironment, filtertype) -> tuple[AuxV
     aux_var_dict = AuxVarDict()
 
     for mem in memories:
+        print("pridedu flat: ", mem.to_flat_alias())
+        aux_var_dict.add_aux_var(mem.to_flat_alias())
+        if mem.id in CONF.memoryList:
+            continue
+
         to_expand.append(mem.to_to_expand())
         for i in range(mem.size):
             aux_var_dict.add_aux_var(mem.to_aux_var(i))

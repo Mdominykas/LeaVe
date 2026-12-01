@@ -26,95 +26,27 @@ def log(msg):
 
 
 @typechecked
-def expandArrays(folder, toExpand, auxVars: AuxVarDict):
+def expandArrays(folder: str, toExpand: list[dict], auxVars: AuxVarDict):
     for v in toExpand:
-        mult = v.get("mult")
-        if mult == "true":
-            assert False, "I don't think this gets used"
-            print(mult)
-            print(v)
-            filename = v.get("filename")
-            array = v.get("array")
-            width = int(v.get("width"))
-            size = int(v.get("size"))
+        path = Path(folder) / v["filename"]
+        src = path.read_text()
+        assert src.count("endmodule") == 1, f"{path} must contain exactly one module"
 
-            src = ""
-            with open("{}/{}".format(folder, filename), "r") as f:
-                src = f.read()
-
-            if src.count("endmodule") > 1:
-                print(f"There is more than one module declaration in {folder}/{filename}!")
-                exit(1)
-
-            if width > 1:
-                tp = f"[{width-1}:0]"
-            else:
-                tp = ""
-
-            expansion = ""
-            for i in range(size):
-                expansion += "\t\twire {} {}_{};\n".format( tp, array, str(i))
-                expansion += "\t\tassign {}_{} = {}[{}] ;\n".format(array, str(i), array, str(i))
-            expansion += "endmodule\n"
-            print(f"connecting {array}_i to memory {array} [i] in file {folder}/{filename}")
-
+        arr = v["array"]
+        if v.get("mult") == "true":
+            # auto-discovered memory: one wire per word, for the per-word invariants
+            width, size = int(v["width"]), int(v["size"])
+            block = "".join(f"\twire [{width-1}:0] {arr}_{k};\n\tassign {arr}_{k} = {arr}[{k}];\n"
+                            for k in range(size))
         else:
-            filename = v.get('filename')
-            array = v.get('array')
-            size1 = int(v.get('i'))
-            size2 = int(v.get('j'))
-            var = v.get("var")
-            if v.get("flatten") is None:
-                flatten = False
-            else:
-                flatten = bool(v.get("flatten"))
+            # config entry: one flat wire for the whole array, word 0 in the low bits
+            assert "$$" not in v["var"], f"per-word config entries are no longer supported: {v}"
+            width, size = int(v["i"]), int(v["j"])
+            words = ", ".join(f"{arr}[{k}]" for k in reversed(range(size)))
+            block = f"\twire [{width*size-1}:0] {v['var']};\n\tassign {v['var']} = {{{words}}};\n"
+            auxVars.add_flat_array(arr, v["var"], width * size)
 
-            src = ""
-            with open("{}/{}".format(folder,filename), "r") as f:
-                src = f.read()
-            
-            if src.count("endmodule") > 1:
-                print(f"There is more than one module declaration in {folder}/{filename}!")
-                exit(1)
-
-            expansion = ""
-            if flatten:
-                if len(getIndexMetaVariables(var)) != 0:
-                    print(f"Var field {var} cannot contain metavariables")
-                    exit(1)
-                expansion += f"localparam {array}_DIM1 = {size1};\n"
-                expansion += f"localparam {array}_DIM2 = {size2};\n"
-                expansion += f"genvar {array}_i;\n"
-                expansion += f"wire [{array}_DIM1*{array}_DIM2-1:0] {var};\n"
-                # expansion += "generate for (i = 0; i < DIM1; i = i+1) begin\n"
-                expansion += f"generate for ({array}_i = 0; {array}_i < {array}_DIM2; {array}_i = {array}_i+1) begin\n"
-                # expansion += f"\tassign {var}[i*DIM1 +: DIM2] = {array}[i];\n"
-                expansion += f"\tassign {var}[{array}_i*{array}_DIM1 +: {array}_DIM1] = {array}[{array}_i];\n"
-                expansion += "end endgenerate\n\n"
-            else:
-                assert False, "I don't think this gets used"
-                if getIndexMetaVariables(var) != set("j"):
-                    print(f"Var field {var} must contain only the metavariable \"j\"")
-                    exit(1)
-
-                if size1 is None or size1 > 1:
-                    width = f"[{size1-1}:0]"
-                else:
-                    width = ""
-
-                assignTemplate = ""
-                assignTemplate += "\t\twire {} {};\n".format( width, var)
-                assignTemplate += "\t\tassign {} = {}[$$j$$] ;\n".format(var, array)
-
-                for j in range(size2):
-                    expansion += replaceIndexMetaVariable(assignTemplate, "j", str(j))
-
-            expansion += "endmodule\n"
-            print(f"Expanding vector {array} in file {folder}/{filename}")
-        
-        src = src.replace("endmodule", expansion)
-        with open("{}/{}".format(folder,filename), "w") as f:
-            f.write(src)
+        path.write_text(src.replace("endmodule", block + "endmodule"))
 
 
 @typechecked

@@ -554,8 +554,11 @@ def createModule(outFolder: str, module: str, obs_dict: PreparedObservationList|
 
     for obs_atom in obs_dict.get_all_blocks():
         for v in collectVars(obs_atom.expr):
+            inputs_dict.resolve_flat(v)   # registers flat wires and array aliases on first use
             assert v in inputs_dict.ids, "{} is not an auxiliary variable (close matches: {})".format(v, ", ".join(difflib.get_close_matches(v, inputs_dict.ids)) or "none")
-            # assert v in inputs_dict.ids, "Variable {v} not in dictionary of auxiliary variables"
+
+    for obs_atom in obs_dict.get_all_blocks():
+        for v in collectVars(obs_atom.expr):
             var = inputs_dict.get_aux_var(v)
             if var.width == 1:
                 input_vars.add(v)

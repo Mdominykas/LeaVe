@@ -8,21 +8,23 @@ expr_grammar = r"""
         | uexpr
         | binexpr
         | parenexpr
+        | condexpr
         | (whitespace)? expr (whitespace)?
+    !condexpr: expr "?" expr ":" expr
     !parenexpr:   "("  expr  ")"
     !uexpr: uop expr
     !binexpr: expr binop expr
     !concatexpr: "{"  expr ("," expr)+ "}"
-    !uop: "!" | "~"
+    !uop: "!" | "~" | "|" | "&" | "^"
     !binop: "+" | "-" | "*" | "%"
-        | "&&" | "||" | "==" | "!==" | "!=" | "<=" | "|" | "&" | "<<" | ">>" | "<" | ">" | ">="
+        | "&&" | "||" | "==" | "!==" | "!=" | "<=" | "|" | "&" | "<<" | ">>" | "<" | ">" | ">=" | "^"
     !wire: var
-        | escapedvar 
+        | escapedvar
         | value
-        | var (whitespace)? "[" (whitespace)? NUMBER (whitespace)? "]"
-        | escapedvar whitespace  "[" (whitespace)? NUMBER (whitespace)? "]"
-        | var (whitespace)? "[" (whitespace)? NUMBER (whitespace)? ":" (whitespace)? NUMBER (whitespace)? "]"
-        | escapedvar whitespace  "[" (whitespace)? NUMBER (whitespace)? ":" (whitespace)? NUMBER (whitespace)? "]"
+        | var (whitespace)? "[" expr "]"
+        | escapedvar whitespace "[" expr "]"
+        | var (whitespace)? "[" expr ":" expr "]"
+        | escapedvar whitespace "[" expr ":" expr "]"
         | "`" NAME
     !var: NAME
     !escapedvar: "\\" (NAME | NUMBER | "\\" | "{" | "}" | "." | "$" | "[" | "]")*

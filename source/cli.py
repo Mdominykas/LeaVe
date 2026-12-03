@@ -8,6 +8,7 @@ from typeguard import typechecked
 import yaml
 from optparse import OptionParser
 from observations import Observation, ObservationList
+from prod_suggestion import print_suggested_prod_template
 from util import *
 from datetime import datetime 
 
@@ -126,14 +127,19 @@ def main():
 
     common_env_folder = Path(CONF.outFolder + "/" + "common_env").resolve()
     print("common_env_folder:", common_env_folder)
-    common_env = VerificationEnvironment(common_env_folder, source=Path(CONF.codeFolder))
+    common_env = VerificationEnvironment(common_env_folder, source = Path(CONF.codeFolder))
 
     config_storage_folder = Path(CONF.outFolder + "/" + "config_storage").resolve()
-    config_storage = VerificationEnvironment(config_storage_folder, source=Path(CONF.codeFolder))
+    config_storage = VerificationEnvironment(config_storage_folder, source = Path(CONF.codeFolder))
     config_storage.copy_file(Path(configFile), "leave_config.yaml")
     config_storage.copy_file(Path(CONF.wireLiftingPath), "final_wire_lifting.json")
 
     common_env.copy_actual_code()
+    prod_path = Path(CONF.codeFolder) / CONF.prodCircuitTemplate
+    if not prod_path.is_file():
+        print_suggested_prod_template(logfile = common_env.target_path() / "log_file.log")
+        sys.exit(f"No {CONF.prodCircuitTemplate} in {CONF.codeFolder}: save the template above there and run again.")
+
     common_env.add_prod_template()
 
     delayed_check_str = "delayedcheck"

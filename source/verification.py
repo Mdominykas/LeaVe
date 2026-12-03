@@ -638,7 +638,7 @@ def precomputing(srcObservations: ObservationList, trgObservations: ObservationL
     module = CONF.module
 
     # construct yosys script
-    yosys_cmd_manager = YosysCommandManager()
+    yosys_cmd_manager = YosysCommandManager(logfile = common_env.target_path() / "log_file.log")
 
     log("START")
 
@@ -686,49 +686,49 @@ def precomputing(srcObservations: ObservationList, trgObservations: ObservationL
     log("Finalize target module changes")
     yosys_cmd_manager.finalize_module_changes(module, common_env.target_str(), "trg")
     time3 = datetime.now()
-    logtimefile("\n\t\tTime for inline observations: "+ str((time3- time25).seconds))
+    logtimefile("\n\t\tTime for inline observations: "+ str((time3 - time25).seconds))
 
     ## 8. verify contract satisfaction
 
     log(f"Generate the product circuit for base step")
-    base_ver_env.copy_actual_code()
-    base_ver_env.add_prod_template(prod_location=base_ver_env.target_path() / "prod_verification.temp")
+    # base_ver_env.copy_actual_code()
+    base_ver_env.add_prod_template(prod_location = base_ver_env.target_path() / "prod_verification.temp")
 
     # TODO: I think this part is useless
-    targetName = CONF.prodCircuitTemplate.replace(".v", "")
-    yosys_cmd_manager = YosysCommandManager()
-    yosys_cmd_manager.add_read_verilog_whole_folder(base_ver_env.target_str())
-    yosys_cmd_manager.add_hierarchy_with_top(targetName)
-    yosys_cmd_manager.add_proc_no_rom()
-    yosys_cmd_manager.add_flattening()
-    yosys_cmd_manager.add_opt()
-    base_output_file_path = "{}/{}_renamed.temp".format(base_ver_env.target_str(), targetName)
-    yosys_cmd_manager.export_to_verilog(base_output_file_path)
-    base_script_file_path = "{}/yosys-verification_base.script".format(base_ver_env.target_str())
-    yosys_cmd_manager.run_from_script(base_script_file_path)
-    base_ver_env.un_add_code_files(CONF.moduleFile)
+    # targetName = CONF.prodCircuitTemplate.replace(".v", "")
+    # yosys_cmd_manager = YosysCommandManager()
+    # yosys_cmd_manager.add_read_verilog_whole_folder(base_ver_env.target_str())
+    # yosys_cmd_manager.add_hierarchy_with_top(targetName)
+    # yosys_cmd_manager.add_proc_no_rom()
+    # yosys_cmd_manager.add_flattening()
+    # yosys_cmd_manager.add_opt()
+    # base_output_file_path = "{}/{}_renamed.temp".format(base_ver_env.target_str(), targetName)
+    # yosys_cmd_manager.export_to_verilog(base_output_file_path)
+    # base_script_file_path = "{}/yosys-verification_base.script".format(base_ver_env.target_str())
+    # yosys_cmd_manager.run_from_script(base_script_file_path)
+    # base_ver_env.un_add_code_files(CONF.moduleFile)
 
             
     log(f"Generate the product circuit for inductive step")
-    ind_ver_env.copy_actual_code()
-    ind_ver_env.add_prod_template(prod_location=ind_ver_env.target_path() / "prod_verification.temp")
+    # ind_ver_env.copy_actual_code()
+    ind_ver_env.add_prod_template(prod_location = ind_ver_env.target_path() / "prod_verification.temp")
 
-    targetName = CONF.prodCircuitTemplate.replace(".v", "")
+    # targetName = CONF.prodCircuitTemplate.replace(".v", "")
     
-    yosys_cmd_manager = YosysCommandManager()
-    yosys_cmd_manager.add_read_verilog_whole_folder(ind_ver_env.target_str())
-    yosys_cmd_manager.add_hierarchy_with_top(targetName)
-    yosys_cmd_manager.add_proc_no_rom()
-    yosys_cmd_manager.add_flattening()
-    yosys_cmd_manager.add_opt()
-    inductive_output_file_path = "{}/{}_renamed.temp".format(ind_ver_env.target_str(), targetName)
-    yosys_cmd_manager.export_to_verilog(inductive_output_file_path)
-    inductive_script_file_path = "{}/yosys-verification_inductive.script".format(ind_ver_env.target_str())
-    yosys_cmd_manager.run_from_script(inductive_script_file_path)
-    ind_ver_env.un_add_code_files(CONF.moduleFile)
+    # yosys_cmd_manager = YosysCommandManager()
+    # yosys_cmd_manager.add_read_verilog_whole_folder(ind_ver_env.target_str())
+    # yosys_cmd_manager.add_hierarchy_with_top(targetName)
+    # yosys_cmd_manager.add_proc_no_rom()
+    # yosys_cmd_manager.add_flattening()
+    # yosys_cmd_manager.add_opt()
+    # inductive_output_file_path = "{}/{}_renamed.temp".format(ind_ver_env.target_str(), targetName)
+    # yosys_cmd_manager.export_to_verilog(inductive_output_file_path)
+    # inductive_script_file_path = "{}/yosys-verification_inductive.script".format(ind_ver_env.target_str())
+    # yosys_cmd_manager.run_from_script(inductive_script_file_path)
+    # ind_ver_env.un_add_code_files(CONF.moduleFile)
 
-    time4 = datetime.now()
-    logtimefile("\n\t\tTime for generating flattened product circuits: "+ str((time4- time3).seconds))
+    # time4 = datetime.now()
+    # logtimefile("\n\t\tTime for generating flattened product circuits: "+ str((time4 - time3).seconds))
 
 
 @typechecked
@@ -775,7 +775,7 @@ def verify(specific_env: VerificationEnvironment, trgObservations: ObservationLi
         log("SMTLib encoding")
         ## Create smtlib encoding with yosys
         time3 = datetime.now()
-        yosys_cmd_manager = YosysCommandManager()
+        yosys_cmd_manager = YosysCommandManager(logfile = specific_env.target_path() / "log_file.log")
         yosys_cmd_manager.add_read_verilog_single_file("{}/{}".format(specific_env.target_str(), CONF.prodCircuitTemplate))
         yosys_cmd_manager.add_read_verilog_single_file("{}/{}".format(specific_env.target_str(), CONF.moduleFile))
         yosys_cmd_manager.add_hierarchy_with_top(targetName)
@@ -785,6 +785,7 @@ def verify(specific_env: VerificationEnvironment, trgObservations: ObservationLi
         
         for yosys_pass in CONF.yosysSMTPreprocessing:
             yosys_cmd_manager.add_string_pass(yosys_pass)
+        yosys_cmd_manager.add_split_cells_pass()
         yosys_cmd_manager.export_to_smt2("{}/{}.smt".format(specific_env.target_str(), targetName), with_wires=True)
         script_path = "{}/yosys-verification.script".format(specific_env.target_str())
         yosys_cmd_manager.run_from_script(script_path)

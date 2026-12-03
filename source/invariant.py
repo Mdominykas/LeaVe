@@ -10,7 +10,6 @@ from config import CONF
 from observations import Observation, ObservationList, PreparedObservationList
 from rtl_parts import RTLMemory
 from util import *
-from counterexample_checking import rename
 
 from config import CONF
 from verification_environment import VerificationEnvironment
@@ -31,11 +30,10 @@ def id2val(id):
 
 @typechecked
 def initInvariant(common_env: VerificationEnvironment, filtertype) -> tuple[AuxVarDict, List[dict], ObservationList]:
-    
-    yosys_cmd_manager = YosysCommandManager()
+    yosys_cmd_manager = YosysCommandManager(logfile = common_env.target_path() / "log_file.log")
     memories, variables = yosys_cmd_manager.show_regs_mems_workflow(common_env.target_str(), CONF.module)
 
-    invariant: ObservationList = ObservationList(combined_name="trg_equiv")
+    invariant: ObservationList = ObservationList(combined_name = "trg_equiv")
     to_expand = []
 
     aux_var_dict = AuxVarDict()
@@ -66,7 +64,6 @@ def refineInvariant(invariant: ObservationList, diffInvList: list[str]) -> Obser
     for obs in invariant.observations:
         if (obs.id not in diffInvList):
             ans.add_observation(obs)
-        assert rename(obs.id) not in diffInvList, "I think this condition is always true, but I would like to test it first"
     return ans
 
 @typechecked

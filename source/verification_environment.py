@@ -8,10 +8,9 @@ from config import CONF
 
 class VerificationEnvironment:
     @typechecked
-    def __init__(self, path: Path, source: Path, clear_past:bool = True):
+    def __init__(self, path: Path, source: Path, clear_past: bool = True):
         if clear_past and path.exists():
             shutil.rmtree(path)
-        print("Makinsiu dira:", str(path))
         path.mkdir(parents=True, exist_ok=True)
         assert path.is_dir(), "A path to verification environment must a directory"
         self.verification_folder = path
@@ -21,22 +20,31 @@ class VerificationEnvironment:
 
     # !!!! DOESN'T COPY THE PROD FILE
     @typechecked
-    def copy_actual_code(self, avoid_template: bool = False):
+    def copy_actual_code(self):
         found_template = False
-        for item in self.source.iterdir():
-            if item.is_file():
-                if str(item.name) == CONF.prodCircuitTemplate:
-                    found_template = True
-                    continue
-                shutil.copy2(item, self.verification_folder / item.name)
-                self.added_files.append(item.name)
-        assert found_template or not avoid_template, "One should not copy the prod template"
+        template = Path(CONF.prodCircuitTemplate)
 
-    @typechecked
-    def un_add_code_files(self, file_to_ignore: str):
-        for file in self.added_files:
-            if file != file_to_ignore:
-                self.remove_file(file)
+        for item in list(self.source.rglob("*")):
+            if not item.is_file():
+                continue
+
+            rel = item.relative_to(self.source)
+            if rel == template:
+                found_template = True
+                continue
+
+            dest = self.verification_folder / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, dest)
+            self.added_files.append(str(rel))
+
+        assert found_template, "Prod template not found in source"
+    
+    # @typechecked
+    # def un_add_code_files(self, file_to_ignore: str):
+    #     for file in self.added_files:
+    #         if file != file_to_ignore:
+    #             self.remove_file(file)
 
     @typechecked
     def add_prod_template(self, prod_location: Path|None = None):

@@ -361,10 +361,10 @@ def init_initial_state_vars(variables: List[dict], combined_name: str, prefix: s
         expr = d.get("expr")
         var = "{}_{}".format(id, prefix)
         val = d.get("val")
-        # print("id = {}, expr = {}, val = {}".format(id, expr, val))
-        # print("type is: ", type(val))
-        if isinstance(val, str) and 'b' in val:
+        if isinstance(val, str) and "'b" in val:
             val = int(val.split("'b")[1], 2)
+        if isinstance(val, str) and "'h" in val:
+            val = int(val.split("'h")[1], 16)
         constraints.add_constraint(InitialStateConstraint(id, var, expr, width, val))
 
     return constraints

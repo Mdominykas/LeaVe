@@ -114,12 +114,6 @@ def get_diff_inv_list(vcd_analyzer: VCDAnalyzer, trg_observations: PreparedObser
 
 
 
-def rename(id_):
-    renamed = "renamed_"+id_.replace(".","__").replace("[","___").replace("]","").replace("\\","").replace(" ","")
-    return renamed
-
-        
-
 @typechecked
 def run_counterexample(vcd_analyzer: VCDAnalyzer, trg_observations: PreparedObservationList) -> list[str]:
     time1 = datetime.now()

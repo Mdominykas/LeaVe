@@ -14,6 +14,8 @@ class ConfCls:
     usePredictor: bool = False
     wireLiftingPath: str = ""
 
+    customRead: str = ""
+
     # Backends
     yosysPath: str = ""
     yosysBMCPath : str = ""

@@ -27,8 +27,18 @@ def log(msg):
 
 @typechecked
 def expandArrays(folder: str, toExpand: list[dict], auxVars: AuxVarDict):
+    print("toExpand = ", toExpand)
+    print("folder is: ", folder)
     for v in toExpand:
         path = Path(folder) / v["filename"]
+        print("will try to open: ", str(path))
+        
+        if not path.exists():
+            # recursively searches for such a file
+            matches = list(Path(folder).rglob(v["filename"]))
+            assert len(matches) == 1, f"expected exactly one {v['filename']} under {folder}, found {matches}"
+            path = matches[0]
+            
         src = path.read_text()
         assert src.count("endmodule") == 1, f"{path} must contain exactly one module"
 

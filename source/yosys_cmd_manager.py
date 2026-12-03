@@ -108,11 +108,21 @@ class YosysSMTCommandManager:
             return False
         return True
 
+@typechecked
+def make_silent(cmd: str, silent: bool = True, logfile: Path|None = None) -> str:
+    if not silent:
+        return cmd
+    if logfile:
+        return "tee -a {} {}".format(str(logfile.resolve()), cmd)
+    else:
+        return "tee -q " + cmd
+
 
 class YosysCommandManager:
-    def __init__(self):
+    def __init__(self, logfile: Path|None = None):
         self.cmds = []
         self.preservation_passes = {}
+        self.logfile = logfile
 
     def build_cmd_string(self):
         return " ; ".join([cmd.to_string() for cmd in self.cmds])
@@ -126,21 +136,27 @@ class YosysCommandManager:
             f.write(self.build_script())
 
     @typechecked
-    def run_from_script(self, script_path: str, verbose: bool=True):
+    def run_from_script(self, script_path: str, verbose: bool = True):
         self.write_script(script_path)
         cmd = [CONF.yosysPath]
         cmd.append("-s{}".format(script_path))
         if verbose and CONF.verbose_verification and CONF.verbose_external_processes:
             print("Execute {}".format(" ".join(cmd) ))
 
-        o_ = run(cmd, stdout=PIPE, stderr=STDOUT)
+        self.logfile.unlink(missing_ok = True)
+
+        o_ = run(cmd, stdout = PIPE, stderr = STDOUT)
 
         output = o_.stdout.decode("utf-8")
 
         if verbose and CONF.verbose_verification and CONF.verbose_external_processes:
             print(output)
 
+        if o_.returncode != 0:
+            print("script was: ", self.build_script())
+            print(o_.stdout.decode("utf-8") + "\n----- stderr -----\n" + o_.stderr.decode("utf-8") if o_.stderr else "" + "--------------------\nFull output in: " + str(self.logfile.resolve()))
         assert o_.returncode == 0, "Command failed with exit code {}: {}".format(o_.returncode, " ".join(cmd))
+
 
     @typechecked
     def add_wire_lifting_pass(self, wire_lifting_json_path: str):
@@ -152,37 +168,34 @@ class YosysCommandManager:
 
     @typechecked
     def add_hierarchy_with_top(self, top_module: str):
-        self.cmds.append(StringYosysCommand("tee -q hierarchy -top {}".format(top_module)))
+        cmd = "hierarchy -top {}".format(top_module)
+        self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
 
     def add_read_verilog_whole_folder(self, verilog_folder: str, add_sv: bool = True):
         sv_flag = "-sv" if add_sv else ""
-        self.cmds.append(StringYosysCommand("tee -q read_verilog {} {}/*.v".format(sv_flag, verilog_folder)))
+        cmd = "read_verilog {} {}/*.v".format(sv_flag, verilog_folder)
+        self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
 
-    def add_read_verilog_single_file(self, file_name: str, add_sv: bool = True):
+    def add_read_verilog_single_file(self, file_name: str, add_sv: bool = True, add_icells = True):
         sv_flag = "-sv" if add_sv else ""
-        self.cmds.append(StringYosysCommand("tee -q read_verilog {} {}".format(sv_flag, file_name)))
+        icell_flag = "-icells"
+        cmd = "read_verilog {} {} {}".format(sv_flag, icell_flag, file_name)
+        self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
 
     def add_flattening(self):
         self.cmds.append(StringYosysCommand("flatten"))
 
     @typechecked
-    def add_proc_no_rom(self, silent:bool=True):
-        if silent:
-            prefix = "tee -q "
-        else:
-            prefix = ""
-        self.cmds.append(StringYosysCommand(prefix + "proc -norom"))
+    def add_proc_no_rom(self, silent:bool = True):
+        cmd = "proc -norom"
+        self.cmds.append(StringYosysCommand(make_silent(cmd, silent, self.logfile)))
 
     def fix_multi_clock(self):
         self.cmds.append(StringYosysCommand("async2sync ; dffunmap"))
 
     @typechecked
-    def add_proc(self, silent:bool=True):
-        if silent:
-            prefix = "tee -q "
-        else:
-            prefix = ""
-        self.cmds.append(StringYosysCommand(prefix + "proc"))
+    def add_proc(self, silent:bool = True):
+        self.cmds.append(StringYosysCommand(make_silent("proc", silent, self.logfile)))
 
     
     def add_set_undef(self):
@@ -191,11 +204,7 @@ class YosysCommandManager:
 
     @typechecked
     def add_opt(self, silent:bool=True):
-        if silent:
-            prefix = "tee -q "
-        else:
-            prefix = ""
-        self.cmds.append(StringYosysCommand(prefix + "opt"))
+        self.cmds.append(StringYosysCommand(make_silent("opt -keepdc", silent, self.logfile)))
 
     def add_techmap(self):
         self.cmds.append(StringYosysCommand("techmap"))
@@ -270,13 +279,17 @@ class YosysCommandManager:
         self.cmds.append(StringYosysCommand("write_verilog" + " " + suffix + " " + file_name))
 
     
+    def add_split_cells_pass(self):
+        self.cmds.append(StringYosysCommand("splitcells"))
+
     @typechecked
     def export_to_smt2(self, file_name: str, with_wires:bool=True):
         self.cmds.append(StringYosysCommand("write_smt2 " + (" -wires " if with_wires else "") + file_name))
 
     @typechecked
     def set_top_of_hierarchy(self, module_name: str):
-        self.cmds.append(StringYosysCommand("tee -q hierarchy -top {}".format(module_name)))
+        cmd = "hierarchy -top {}".format(module_name)
+        self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
 
     @typechecked
     def add_select_pass(self, module: str):
@@ -291,12 +304,9 @@ class YosysCommandManager:
         self.cmds.append(StringYosysCommand("connect -port {} {} {}".format(cell, port, expr)))
 
     @typechecked
-    def add_expose_pass(self, ports_to_expose: List[str], silent:bool=True):
-        if silent:
-            prefix = "tee -q "
-        else:
-            prefix = ""
-        self.cmds.append(StringYosysCommand(prefix + "expose {} ".format(" ".join(ports_to_expose))))
+    def add_expose_pass(self, ports_to_expose: List[str], silent:bool = True):
+        cmd = "expose {} ".format(" ".join(ports_to_expose))
+        self.cmds.append(StringYosysCommand(make_silent(cmd, silent, self.logfile)))
 
     # Btw, I don't know what this one does
     @typechecked
@@ -314,7 +324,10 @@ class YosysCommandManager:
 
     @typechecked
     def flatten_with_extra_steps(self, folder: str, module: str):
-        self.add_read_verilog_whole_folder(folder)
+        if CONF.customRead:
+            self.add_custom_read(folder)
+        else:
+            self.add_read_verilog_whole_folder(folder)
         self.set_top_of_hierarchy(module)
         if CONF.wireLiftingPath:
             self.add_wire_lifting_pass(str(Path(CONF.wireLiftingPath).resolve()))
@@ -341,13 +354,19 @@ class YosysCommandManager:
             ports_to_expose.append("{}/{}".format(module , obs_atom.var))
         self.add_expose_pass(ports_to_expose)
 
+    def add_custom_read(self, out_folder: str):
+        self.add_string_pass(CONF.customRead.replace("{}", out_folder))
+
     @typechecked
     def add_show_regs_mems_pass(self, out_folder: str, module: str):
         self.add_string_pass("show_regs_mems -o {} {}".format(out_folder, module))
 
     @typechecked
     def show_regs_mems_workflow(self, out_folder: str, module: str) -> tuple[List[RTLMemory], List[RTLVariable]]:
-        self.add_read_verilog_whole_folder(out_folder)
+        if CONF.customRead:
+            self.add_custom_read(out_folder = out_folder)
+        else:
+            self.add_read_verilog_whole_folder(out_folder)
         self.set_top_of_hierarchy(module)
         if CONF.wireLiftingPath:
             relative_path = Path(CONF.wireLiftingPath)

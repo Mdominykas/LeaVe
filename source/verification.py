@@ -820,7 +820,7 @@ def verify(specific_env: VerificationEnvironment, trgObservations: ObservationLi
         cmd += ["--noprogress"]
 
         cmd += ["{}/{}.smt".format(specific_env.target_str(), targetName)]
-        output = run_process(cmd, CONF.verbose_verification)
+        output = run_process(cmd, CONF.verbose_verification, env = bmc_env())
         time5 = datetime.now()
         logtimefile("\n\t\tTime for BMC: "+ str((time5 - time4).seconds))
 

@@ -21,6 +21,7 @@ class ConfCls:
     yosysBMCPath : str = ""
     yosysAdditionalModules = []
     yosysBMCSolver: str = "yices"
+    yosysBMCSolverDir: str = ""
     yosysSMTPreprocessing  = ["async2sync","dffunmap"] 
     ## alternatives can be ["clk2fflogic"] or ["dffunmap"] or ["async2sync", "dffunmap"]
 

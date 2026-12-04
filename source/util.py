@@ -1,5 +1,7 @@
 import json
 import os
+from pathlib import Path
+import re
 import shutil
 from config import CONF
 from subprocess import run, PIPE, STDOUT
@@ -13,14 +15,32 @@ def log(msg):
         print(f">>> Verification {ctr}) {msg}")
         ctr += 1
 
-def run_process(cmd, verbose = True):
+def run_process(cmd, verbose = True, env = None):
     if verbose and CONF.verbose_external_processes:
         print("Execute {}".format(" ".join(cmd) ))
-    o_ = run(cmd, stdout=PIPE, stderr=STDOUT)
+    o_ = run(cmd, stdout=PIPE, stderr=STDOUT, env=env)
     output  = o_.stdout.decode("utf-8")
     if verbose and CONF.verbose_external_processes:
         print(output )
     return output
+
+def bmc_env():
+    env = os.environ.copy()
+    if CONF.yosysBMCSolverDir:
+        env["PATH"] = str(Path(CONF.yosysBMCSolverDir).resolve()) + os.pathsep + env.get("PATH", "")
+    return env
+
+def check_bmc_solver(min_version=(2, 8, 0)):
+    # Fail at startup instead of after minutes of work if the wrong yices would run
+    if CONF.yosysBMCSolver != "yices":
+        return
+    exe = shutil.which("yices-smt2", path=bmc_env()["PATH"])
+    assert exe, f"yices-smt2 not found (yosysBMCSolverDir='{CONF.yosysBMCSolverDir}')"
+    first_line = run([exe, "--version"], stdout=PIPE, stderr=STDOUT, text=True).stdout.partition("\n")[0]
+    m = re.match(r"Yices (\d+)\.(\d+)\.(\d+)", first_line)
+    assert m and tuple(map(int, m.groups())) >= min_version, \
+        f"{exe} reports '{first_line}', need Yices >= {'.'.join(map(str, min_version))}"
+    print(f"BMC solver: {exe} ({first_line})")
 
 
 def logfile(content):

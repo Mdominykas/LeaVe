@@ -117,6 +117,8 @@ def main():
     for var, value in config_update.items():
         CONF.set(var, value)
 
+    check_bmc_solver()
+
     if CONF.selfCompositionEquality == "==":
         CONF.selfCompositionInequality = "!="
     if CONF.selfCompositionEquality == "===":

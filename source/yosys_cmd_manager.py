@@ -196,11 +196,9 @@ class YosysCommandManager:
     @typechecked
     def add_proc(self, silent:bool = True):
         self.cmds.append(StringYosysCommand(make_silent("proc", silent, self.logfile)))
-
     
     def add_set_undef(self):
         self.cmds.append(StringYosysCommand("setundef -anyconst -params"))
-
 
     @typechecked
     def add_opt(self, silent:bool=True):

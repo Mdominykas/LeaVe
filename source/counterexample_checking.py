@@ -69,8 +69,8 @@ class VCDAnalyzer:
     def vcd_name(self, wire: str) -> str:
         # yosys-smtbmc drops the leading backslash and writes [7] as <7>,
         # e.g. \core.reg_trg -> prod.core.reg_trg, \IACK_reg[7]_trg -> prod.IACK_reg<7>_trg
-        top = CONF.prodCircuitTemplate.replace(".v", "")
-        return top + "." + wire.lstrip("\\").replace("[", "<").replace("]", ">")
+        top = CONF.prodCircuitTemplate.replace(".temp", "")
+        return top + "." + rename_dot(wire.lstrip("\\").replace("[", "<").replace("]", ">"))
 
     
     @typechecked

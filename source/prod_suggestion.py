@@ -33,7 +33,7 @@ def print_suggested_prod_template(logfile) -> None:
         return f"{kind} [{width - 1}:0] {name}" if width > 1 else f"{kind} {name}"
 
     print("/" * 80)
-    print(f"module {CONF.prodCircuitTemplate.replace('.v', '')} (")
+    print(f"module {CONF.prodCircuitTemplate.replace('.temp', '')} (")
     print(",\n".join("    " + declare("input", n, w) for n, w in inputs.items()))
     print(");")
     for n, w in wires.items():

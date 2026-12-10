@@ -3,26 +3,17 @@ from pathlib import Path
 import subprocess
 
 from subprocess import run, PIPE, STDOUT
-from typing import List, Tuple
+from typing import List
 
 from typeguard import typechecked
 
-from auxilary_variables import AuxVarDict
 from config import CONF
-from observations import InitialStateConstraintList, PreparedObservationList, collectVars
 from rtl_parts import RTLMemory, RTLVariable
-from util import run_process
-
-def escape_id(id):
-    if (id.count("[")) and (id.count(".") == 0):
-        return "\\" + id
-    else:
-        return id
+from sv_regs_mems import write_regs_mems
 
 class YosysCommand:
     def __init__(self):
         assert False, "base yosys command should not be constructed"
-
 
     def to_string(sefl):
         assert False, "base yosys command can not be converted to string"
@@ -31,7 +22,6 @@ class YosysCommand:
 class StringYosysCommand(YosysCommand):
     def __init__(self, cmd_str):
         self.cmd_str = cmd_str
-
 
     def to_string(self):
         return self.cmd_str
@@ -45,22 +35,18 @@ class YosysSMTCommandManager:
         self.set_no_init()
         self.yosys_smtbmc_path = yosys_smtbmc_path
 
-
     @typechecked
     def set_dump_vcd(self, vcd_file_name: str):
         self.options.append("--dump-vcd")
         self.options.append(vcd_file_name)
 
-
     def set_no_init(self):
         self.options.append("--noinit")
-
 
     @typechecked
     def set_solver(self, solver_name: str):
         self.options.append("-s")
         self.options.append(solver_name)
-
 
     @typechecked
     def set_time_steps(self, step_cnt: int, skip_init: int|None = None):
@@ -69,7 +55,6 @@ class YosysSMTCommandManager:
             self.options.append("{}:{}".format(skip_init, step_cnt))
         else:
             self.options.append("{}".format(step_cnt))
-
 
     @typechecked
     def verify(self, smt_output_file: str, log = True):
@@ -108,12 +93,13 @@ class YosysSMTCommandManager:
             return False
         return True
 
+
 @typechecked
 def make_silent(cmd: str, silent: bool = True, logfile: Path|None = None) -> str:
     if not silent:
         return cmd
     if logfile:
-        return "tee -a {} {}".format(str(logfile.resolve()), cmd)
+        return "tee -q -a {} {}".format(str(logfile.resolve()), cmd)
     else:
         return "tee -q " + cmd
 
@@ -157,36 +143,26 @@ class YosysCommandManager:
             print(o_.stdout.decode("utf-8") + "\n----- stderr -----\n" + o_.stderr.decode("utf-8") if o_.stderr else "" + "--------------------\nFull output in: " + str(self.logfile.resolve()))
         assert o_.returncode == 0, "Command failed with exit code {}: {}".format(o_.returncode, " ".join(cmd))
 
-
     @typechecked
-    def add_wire_lifting_pass(self, wire_lifting_json_path: str):
-        self.cmds.append(StringYosysCommand("lifting_wires {} ".format(wire_lifting_json_path)))
-
-    @typechecked
-    def add_string_pass(self, yosys_pass: str):
-        self.cmds.append(StringYosysCommand(yosys_pass))
+    def add_string_pass(self, yosys_pass: str, silent: bool = True):
+        self.cmds.append(StringYosysCommand(make_silent(yosys_pass, silent, self.logfile)))
 
     @typechecked
     def add_hierarchy_with_top(self, top_module: str):
         cmd = "hierarchy -top {}".format(top_module)
         self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
 
-    def add_read_verilog_whole_folder(self, verilog_folder: str, add_sv: bool = True):
-        sv_flag = "-sv" if add_sv else ""
-        cmd = "read_verilog {} {}/*.v".format(sv_flag, verilog_folder)
-        self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
-
-    def add_read_verilog_single_file(self, file_name: str, add_sv: bool = True, add_icells = True):
-        sv_flag = "-sv" if add_sv else ""
-        icell_flag = "-icells"
-        cmd = "read_verilog {} {} {}".format(sv_flag, icell_flag, file_name)
-        self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
+    @typechecked
+    def add_read_slang(self, files: List[str], top: str|None = None):
+        top_flag = "--top {} ".format(top) if top else ""
+        cmd = "read_slang --allow-genblk-reference --allow-use-before-declare --no-proc {}{} {}".format(top_flag, " ".join(files), " ".join(CONF.readSlangFlags))
+        self.cmds.append(StringYosysCommand(make_silent(cmd, False, self.logfile)))
 
     def add_flattening(self):
         self.cmds.append(StringYosysCommand("flatten"))
 
     @typechecked
-    def add_proc_no_rom(self, silent:bool = True):
+    def add_proc_no_rom(self, silent: bool = True):
         cmd = "proc -norom"
         self.cmds.append(StringYosysCommand(make_silent(cmd, silent, self.logfile)))
 
@@ -201,7 +177,7 @@ class YosysCommandManager:
         self.cmds.append(StringYosysCommand("setundef -anyconst -params"))
 
     @typechecked
-    def add_opt(self, silent:bool=True):
+    def add_opt(self, silent: bool = True):
         self.cmds.append(StringYosysCommand(make_silent("opt -keepdc", silent, self.logfile)))
 
     def add_techmap(self):
@@ -278,7 +254,7 @@ class YosysCommandManager:
 
     
     def add_split_cells_pass(self):
-        self.cmds.append(StringYosysCommand("splitcells"))
+        self.cmds.append(StringYosysCommand("tee -q splitcells"))
 
     @typechecked
     def export_to_smt2(self, file_name: str, with_wires:bool=True):
@@ -289,69 +265,6 @@ class YosysCommandManager:
         cmd = "hierarchy -top {}".format(module_name)
         self.cmds.append(StringYosysCommand(make_silent(cmd, True, self.logfile)))
 
-    @typechecked
-    def add_select_pass(self, module: str):
-        self.cmds.append(StringYosysCommand("select {}".format(module)))
-
-    @typechecked
-    def add_module_pass(self, main_module: str, new_module: str, cell_name: str):
-        self.cmds.append(StringYosysCommand("addmodule {} {} {}".format(main_module, new_module, cell_name)))
-
-    @typechecked
-    def add_connect_port(self, cell: str, port: str, expr: str):
-        self.cmds.append(StringYosysCommand("connect -port {} {} {}".format(cell, port, expr)))
-
-    @typechecked
-    def add_expose_pass(self, ports_to_expose: List[str], silent:bool = True):
-        cmd = "expose {} ".format(" ".join(ports_to_expose))
-        self.cmds.append(StringYosysCommand(make_silent(cmd, silent, self.logfile)))
-
-    # Btw, I don't know what this one does
-    @typechecked
-    def finalize_module_changes(self, module_name: str, outFolder: str, suffix: str):
-        self.set_top_of_hierarchy(module_name)
-        self.add_proc_no_rom()
-        self.add_flattening()
-        self.cmds.append(StringYosysCommand("add -input stuttering_signal 1\n"))
-        self.cmds.append(StringYosysCommand("stuttering {} stuttering_signal\n".format(module_name)))
-        self.add_opt()
-        self.export_to_verilog("{}/{}.v".format(outFolder, module_name), selected=True)
-        
-        script_file_path = "{}/{}_yosys.script".format(outFolder, suffix)
-        self.run_from_script(script_file_path)
-
-    @typechecked
-    def flatten_with_extra_steps(self, folder: str, module: str):
-        if CONF.customRead:
-            self.add_custom_read(folder)
-        else:
-            self.add_read_verilog_whole_folder(folder)
-        self.set_top_of_hierarchy(module)
-        if CONF.wireLiftingPath:
-            self.add_wire_lifting_pass(str(Path(CONF.wireLiftingPath).resolve()))
-
-        self.add_proc_no_rom()
-        self.add_flattening()
-        self.add_select_pass(module)
-
-    @typechecked
-    def link_module(self, outFolder: str, module: str, obs_dict: PreparedObservationList|InitialStateConstraintList, aux_vars: AuxVarDict, suffix: str):
-        file_name = "{}/{}_{}.v".format(outFolder, module, suffix)
-        self.add_read_verilog_single_file(file_name)
-        self.add_select_pass(module)
-        self.add_proc_no_rom()
-        
-        self.add_module_pass(module, "{}_{}".format(module, suffix), suffix)
-        
-        vars = obs_dict.collect_vars_from_expressions()
-        for v in vars:
-            self.add_connect_port(suffix, v, aux_vars.get_aux_var(v).value)
-
-        ports_to_expose = []
-        for obs_atom in obs_dict.get_all_blocks():
-            ports_to_expose.append("{}/{}".format(module , obs_atom.var))
-        self.add_expose_pass(ports_to_expose)
-
     def add_custom_read(self, out_folder: str):
         self.add_string_pass(CONF.customRead.replace("{}", out_folder))
 
@@ -361,21 +274,8 @@ class YosysCommandManager:
 
     @typechecked
     def show_regs_mems_workflow(self, out_folder: str, module: str) -> tuple[List[RTLMemory], List[RTLVariable]]:
-        if CONF.customRead:
-            self.add_custom_read(out_folder = out_folder)
-        else:
-            self.add_read_verilog_whole_folder(out_folder)
-        self.set_top_of_hierarchy(module)
-        if CONF.wireLiftingPath:
-            relative_path = Path(CONF.wireLiftingPath)
-            self.add_wire_lifting_pass(str(relative_path.resolve()))
-        self.add_proc_no_rom()
-        self.add_flattening()
-        self.add_select_pass(module)
-        self.add_show_regs_mems_pass(out_folder, module)
-        script_name = "{}/show_yosys.script".format(out_folder)
-        self.run_from_script(script_name)
-
+        print("STARTING SHOW REGS MEMS WORKFLOW")
+        write_regs_mems(out_folder, module, ["{}/.../*.v".format(out_folder), "{}/.../*.sv".format(out_folder), "--allow-use-before-declare", "--allow-genblk-reference", "-I", "{}/...".format(out_folder)] + CONF.readSlangFlags)
         memories, variables = [], []
         f = open("{}/regs_mems.dat".format(out_folder))
         for line in f:
@@ -394,7 +294,6 @@ class YosysCommandManager:
                 id = parts[1]
                 width = int(parts[2])
                 if (not id.count("$")) and (not (id.startswith("_") and id.endswith("_"))):
-                    id = escape_id(id)
                     variables.append(RTLVariable(id, width))
             elif parts[0] == "Registers":
                 # TODO: I don't understand, why this is not being processed. I think it should be useful in some way...
@@ -402,5 +301,6 @@ class YosysCommandManager:
             else:
                 assert False, "I don't expect anything else in that file, but I found: " + line
         f.close()
-
+        print("FINISHED SHOW REGS MEMS WORKFLOW")
         return memories, variables
+        

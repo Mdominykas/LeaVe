@@ -3,7 +3,7 @@ from __future__ import print_function
 from pathlib import Path
 import sys
 import os
-from typing import List
+from typing import Dict
 from typeguard import typechecked
 import yaml
 from optparse import OptionParser
@@ -119,6 +119,8 @@ def main():
 
     check_bmc_solver()
 
+    assert CONF.prodCircuitTemplate == "prod.temp"
+
     if CONF.selfCompositionEquality == "==":
         CONF.selfCompositionInequality = "!="
     if CONF.selfCompositionEquality == "===":
@@ -134,7 +136,6 @@ def main():
     config_storage_folder = Path(CONF.outFolder + "/" + "config_storage").resolve()
     config_storage = VerificationEnvironment(config_storage_folder, source = Path(CONF.codeFolder))
     config_storage.copy_file(Path(configFile), "leave_config.yaml")
-    config_storage.copy_file(Path(CONF.wireLiftingPath), "final_wire_lifting.json")
 
     common_env.copy_actual_code()
     prod_path = Path(CONF.codeFolder) / CONF.prodCircuitTemplate
@@ -146,7 +147,7 @@ def main():
 
     delayed_check_str = "delayedcheck"
     # large-bound-check
-    auxVars, to_expand, invariant = initInvariant(common_env, delayed_check_str)
+    to_expand, invariant = initInvariant(common_env, delayed_check_str)
     # generating toexpandArray
     toexpandArray = to_expand + CONF.expandArrays
     # normal pipeline invariant
@@ -170,9 +171,6 @@ def main():
     assert options.usePredictor == CONF.usePredictor, "Both options for predictors are different. There is an error in one of the options"
 
     usePredictor = CONF.usePredictor
-    if usePredictor:
-        assert CONF.wireLiftingPath != ""
-
 
     time1 = datetime.now() 
     logfile("\n2. Start the delayed leakage ordering check...\n")
@@ -191,7 +189,7 @@ def main():
     vcd_analyzer = VCDAnalyzer(Path(CONF.outFolder) / "vcd")
 
 
-    preprocessing(common_env, base_ver_env, ind_ver_env, toexpandArray, src_observations, invariant, state_assumptions, inductive_state_invariants, auxVars, delayed_check_str, usePredictor)
+    preprocessing(common_env, base_ver_env, ind_ver_env, toexpandArray, src_observations, invariant, state_assumptions, inductive_state_invariants, delayed_check_str, usePredictor)
     time2 = datetime.now() 
 
     if options.validateInductiveStateInvariants:

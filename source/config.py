@@ -12,7 +12,7 @@ class ConfCls:
     initRegister: str = ""
     lookAhead: str = ""
     usePredictor: bool = False
-    wireLiftingPath: str = ""
+    readSlangFlags = []
 
     customRead: str = ""
 

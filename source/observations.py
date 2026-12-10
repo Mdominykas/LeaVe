@@ -4,10 +4,9 @@ from typing import List
 
 from typeguard import typechecked
 
-from auxilary_variables import AuxVar, AuxVarDict
-from expr_parser import collectVars, parser
+from copy import deepcopy
 
-from copy import copy, deepcopy
+from util import rename_dot
 
 Expr = str
 
@@ -173,13 +172,6 @@ class PreparedObservation:
 
     def get_all_atoms(self) -> List[PreparedObservationAtom]:
         return [self.cond] + self.attrs
-
-    @typechecked
-    def collect_vars_from_expressions(self) -> set[str]:
-        ans = set()
-        for a in self.get_all_atoms():
-            ans = ans.union(collectVars(a.expr))
-        return ans
     
     def __eq__(self, other):
         if not isinstance(other, PreparedObservation):
@@ -238,14 +230,6 @@ class PreparedObservationList:
                 ans.append(at)
             ans.append(obs.cond)
         return ans
-    
-    @typechecked
-    def collect_vars_from_expressions(self) -> set[str]:
-        ans = set()
-        for prep_obs in self.get_observation_list():
-            for obs_atom in prep_obs.get_all_atoms():
-                ans = ans.union(collectVars(obs_atom.expr))
-        return ans
         
     # TODO: this should be done from configuration file, cause this is just a terrible workaround
     def parse_predictions(self) -> List[ObservationPrediction]:
@@ -279,20 +263,18 @@ class PreparedObservationList:
             src_obs_predictions.append(ObservationPrediction(id=id, applicability=obs.cond.var, avail=avail.cond.var, observation=obs.attrs[0]))
         
         return src_obs_predictions
-        
-
 
 
 @typechecked
 def initObservations(observations: ObservationList, prefix: str) -> PreparedObservationList:
     prepared_observations = PreparedObservationList(combined_name=observations.combined_name)
     for obs in observations.get_observation_list():
-        cond_var = "{}_{}_cond".format(obs.id, prefix)
+        cond_var = rename_dot("{}_{}_cond".format(obs.id, prefix))
         cond = PreparedObservationAtom(cond_var, obs.cond, 1)
         attrs = []
         for (idx, attr) in enumerate(obs.attrs):
             # TODO: I assume that for observations and invariants init is always False
-            arg_var = "{}_{}_arg{}".format(obs.id, prefix, idx)
+            arg_var = rename_dot("{}_{}_arg{}".format(obs.id, prefix, idx))
             attrs.append(PreparedObservationAtom(arg_var, attr.value, attr.width, init=attr.init))
         prepared_observations.add_observation(PreparedObservation(obs.id, cond, attrs, init=obs.init))
 
@@ -335,13 +317,6 @@ class InitialStateConstraintList:
         self.constraints.append(constraint)
         self.ids.add(constraint.id)
 
-    @typechecked
-    def collect_vars_from_expressions(self) -> set[str]:
-        ans = set()
-        for a in self.constraints:
-            ans = ans.union(collectVars(a.expr))
-        return ans
-
 
 @typechecked
 def init_initial_state_vars(variables: List[dict], combined_name: str, prefix: str) -> InitialStateConstraintList:
@@ -359,7 +334,7 @@ def init_initial_state_vars(variables: List[dict], combined_name: str, prefix: s
         else:
             width = d.get("width")
         expr = d.get("expr")
-        var = "{}_{}".format(id, prefix)
+        var = rename_dot("{}_{}".format(id, prefix))
         val = d.get("val")
         if isinstance(val, str) and "'b" in val:
             val = int(val.split("'b")[1], 2)
@@ -368,48 +343,6 @@ def init_initial_state_vars(variables: List[dict], combined_name: str, prefix: s
         constraints.add_constraint(InitialStateConstraint(id, var, expr, width, val))
 
     return constraints
-
-
-#### 
-#### Helper functions for metavariables
-#### 
-
-
-def expandMetaVariable(var: str, rng: int, dict_):
-    newDict = {}
-    for in_ in dict_.keys():
-        in_idxs = getIndexMetaVariables(in_)
-        if var in in_idxs:
-            for i in range(rng):
-                in_new = replaceIndexMetaVariable(in_, var, str(i))
-                if in_new in dict_.keys():
-                    print(f"Duplicated identifier {in_new} resulting from expansion process")
-                    exit(1)
-                if isinstance(dict_[in_], list):
-                    l = []
-                    for o in dict_[in_]:
-                        val_new = {}
-                        for k in o.keys():
-                            if type(o[k]) is str:
-                                val_new[k] = replaceIndexMetaVariable(o[k], var, str(i))
-                            else:
-                                val_new[k] = o[k]
-                        l.append(val_new)
-                    newDict[in_new] = l
-                elif isinstance(dict_[in_], dict):
-                    val_new = {}
-                    for k in dict_[in_].keys():
-                        if type(dict_[in_][k]) is str:
-                            val_new[k] = replaceIndexMetaVariable(dict_[in_][k], var, str(i))
-                        else:
-                            val_new[k] = dict_[in_][k]
-                    newDict[in_new] = val_new
-                else:
-                    print(f"The values in dictionary {dict_} can only be other dictionaries or lists of dictionaries")
-                    exit(1)
-        else:
-            newDict[in_] = dict_[in_]
-    return newDict
 
 ####
 #### Helper functions for constructing observations and state variables

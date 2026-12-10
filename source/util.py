@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+
+from typeguard import typechecked
 from config import CONF
 from subprocess import run, PIPE, STDOUT
 
@@ -125,3 +127,7 @@ def export_counter_example(tb_file, vcd_analyzer):
             json.dump(data, file, indent=4)
 
     exported_cnt += 1
+
+@typechecked
+def rename_dot(name: str) -> str:
+    return name.replace(".", "___").replace("[", "__OP_PAR__").replace("]", "__CL_PAR__")

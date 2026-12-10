@@ -70,6 +70,6 @@ class VerificationEnvironment:
         shutil.copy2(file_path, self.verification_folder / new_name)
 
     @typechecked
-    def remove_file(self, file_name: str):
+    def remove_file(self, file_name: str|Path):
         file_path = self.target_path() / file_name
         file_path.unlink()

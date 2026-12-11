@@ -681,7 +681,7 @@ def verify(specific_env: VerificationEnvironment, trgObservations: ObservationLi
 
         yosys_cmd_manager.add_proc_no_rom()
         yosys_cmd_manager.add_flattening()
-
+        yosys_cmd_manager.add_string_pass("clockgate2ce")
         yosys_cmd_manager.add_string_pass("tee -q stuttering {} stuttering_left left".format(targetName))
         yosys_cmd_manager.add_string_pass("tee -q stuttering {} stuttering_right right".format(targetName))
         yosys_cmd_manager.add_opt()

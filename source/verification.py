@@ -648,7 +648,7 @@ def verify(specific_env: VerificationEnvironment, trgObservations: ObservationLi
  
     new_goal = ""
     if len(obs_list.observations) > 0:
-        new_goal += "\twire {} = {} ;\n".format(wire_name, " && ".join( [rename_dot("{}_{} ".format(obs.id, suffix)) for obs in obs_list.get_observation_list()] ))
+        new_goal += "\twire {} = {} ;\n".format(wire_name, VBuild.build_and([rename_dot("{}_{} ".format(obs.id, suffix)) for obs in obs_list.get_observation_list()]))
 
     replaced_goal = False
     prod = ""

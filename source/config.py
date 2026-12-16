@@ -50,6 +50,7 @@ class ConfCls:
 
     #invariant
     invariant = []
+    invariantExclude = []   # fnmatch patterns; generated candidates that match are dropped
     stateInvariant = []
     inductiveStateInvariant = []
 

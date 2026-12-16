@@ -104,10 +104,19 @@ def regs_mems(top: str, slang_args: list[str]) -> tuple[list[Memory], list[Entry
         seen.add(name)
         variables.append((name, width, path))
 
+    def add_integral(name, t, path):
+        # a packed struct is listed per field (nested ones too); anything else stays one entry
+        if t.kind == ast.SymbolKind.PackedStructType:
+            for field in t:
+                if field.kind == ast.SymbolKind.Field:
+                    add_integral(f"{name}.{field.name}", field.type.canonicalType, path)
+        else:
+            add_variable(name, t.bitWidth, path)
+
     def per_leaf(name, t, path):
         t = t.canonicalType
         if t.isIntegral:                                     # vectors, packed structs/arrays, enums, int
-            add_variable(name, t.bitWidth, path)
+            add_variable(name, t, path)
         elif t.isUnpackedArray and t.hasFixedRange:
             r = t.fixedRange
             for i in range(r.lower, r.upper + 1):

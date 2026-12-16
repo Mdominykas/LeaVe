@@ -1,5 +1,6 @@
 from __future__ import absolute_import
 from __future__ import print_function
+from fnmatch import fnmatchcase
 from pathlib import Path
 import time
 from typing import List
@@ -31,6 +32,8 @@ def initInvariant(common_env: VerificationEnvironment, filtertype) -> tuple[List
         #     invariant.add_observation(mem.to_invariant(i))
        
     for var in variables:
+        if any(fnmatchcase(var.id, p) for p in CONF.invariantExclude):
+            continue
         invariant.add_observation(var.to_invariant())
 
     new_obs = [Observation.from_dict(d) for d in CONF.predicateRetire + CONF.trgObservations + CONF.invariant]

@@ -2,7 +2,10 @@ from __future__ import annotations
 from __future__ import absolute_import
 from __future__ import print_function
 from pathlib import Path
+import os
 import re
+import shutil
+import sys
 import uuid
 from typeguard import typechecked
 import yaml
@@ -283,9 +286,6 @@ def self_composition_equiv_constraint(constr: VerilogConstructor, observation: P
 
 def selfCompositionCycleDelayedCheck(src_obs_list: PreparedObservationList, trg_obs_list: PreparedObservationList, initial_state_constraints: InitialStateConstraintList, state_assumption_vars: PreparedObservationList, inductive_state_invariants_vars: PreparedObservationList, case_name):
     clock = CONF.clockInput
-    trg = trg_obs_list.get_combined_name()
-    delayed_trg = "delayed_trg_equiv"
-    delayed_trg_now = "delayed_trg_equiv_now"
     # Here I am adding a bit of slack with 5 and 1 to avoid off by one errors
     reg_size = math.floor( math.log2(int(CONF.lookAhead) + 5) ) + 1
     vc = VerilogConstructor()
@@ -313,47 +313,11 @@ def selfCompositionCycleDelayedCheck(src_obs_list: PreparedObservationList, trg_
     if not CONF.minimize_failing_assumptions:
         vc.add(VBuild.assume_property(state_assumption_vars.get_combined_name()))
     # TODO: I can add k-induction here
-    if CONF.do_inductive_invariant_verification:
-        if case_name == "base":
-            if not CONF.minimize_failing_assumptions:
-                vc.add(VBuild.assume_property(VBuild.on_cycle(0, initial_state_constraints.get_combined_name())))
-            vc.add(VBuild.assert_property(VBuild.on_cycle(0, inductive_state_invariants_vars.get_combined_name())))
-        elif case_name == "inductive":
-            vc.add(VBuild.assume_property(VBuild.on_cycle(0, inductive_state_invariants_vars.get_combined_name())))
-            vc.add(VBuild.assert_property(VBuild.on_cycle(1, inductive_state_invariants_vars.get_combined_name())))
-        else:
-            assert False
-    else:
-        vc.add(f"\t reg {delayed_trg};")
-        vc.add("\t " + VBuild.declare_wire(delayed_trg_now, VBuild.on_cycle(1, trg)))
-        vc.add(f"\t reg delayed_base_equiv;")
-        vc.add(f"\t always @ (posedge {clock}) begin")
-        vc.add(f"\t\t {delayed_trg} = {delayed_trg} && ({VBuild.on_cycle(1, trg)});")
-        vc.add(f"\t\t delayed_base_equiv <= delayed_base_equiv && {VBuild.on_init(trg)};")
-        vc.add(f"\t end")
-
+    # No goal here: Solver assumes the candidates at step 0 and checks them at step 1 (base case: checks them at step 0)
+    if case_name == "base" and not CONF.minimize_failing_assumptions:
+        vc.add(VBuild.assume_property(VBuild.on_cycle(0, initial_state_constraints.get_combined_name())))
+    if not CONF.do_inductive_invariant_verification:
         vc.add(VBuild.assume_property(src_obs_list.get_combined_name()))
-
-        if case_name == "base":
-            if not CONF.minimize_failing_assumptions:
-                vc.add(VBuild.assume_property(VBuild.on_cycle(0, initial_state_constraints.get_combined_name())))
-
-            # This enforces that delayed_trg_equiv is 1 on init
-            vc.add(VBuild.assume_property(VBuild.on_init("delayed_base_equiv")))
-
-            vc.add(VBuild.assert_property(VBuild.on_cycle(int(CONF.lookAhead), "delayed_base_equiv")))
-        elif case_name == "inductive":
-            vc.add(VBuild.assume_property(VBuild.on_init(trg)))
-
-            # This enforces that delayed_trg_equiv is 1 on init
-            vc.add(VBuild.assume_property(VBuild.on_init(delayed_trg)))
-
-            vc.add(VBuild.assert_property(VBuild.on_cycle(int(CONF.lookAhead), delayed_trg)))
-            # This needs to be done if lookahead is 1, cause otherwise it doesn't look fully
-            vc.add(VBuild.assert_property(VBuild.on_cycle(int(CONF.lookAhead), delayed_trg_now)))
-        else:
-            assert False, "cases are base or inductive"
-
         vc.add(VBuild.assume_property(inductive_state_invariants_vars.get_combined_name()))
 
     # useful for sanity checks and so on
@@ -632,53 +596,24 @@ def precomputing(srcObservations: ObservationList, trgObservations: ObservationL
 
 
 
-@typechecked
-def verify(specific_env: VerificationEnvironment, trgObservations: ObservationList, case_name: str, filtertype: str, vcd_analyzer: VCDAnalyzer, first_run: bool) -> tuple[str, PreparedObservationList]:
-    if CONF.do_inductive_invariant_verification:
-        observation_prefix = "inductive_state_invariant"
-        suffix = "provable_inv"
-        wire_name = "inductive_state_invariant"
-    else:
-        observation_prefix = "obs_trg"
-        suffix = "trg"
-        wire_name = "trg_equiv"
-    print("Starting Verification")
- 
-    obs_list = initObservations(trgObservations, observation_prefix)
- 
-    new_goal = ""
-    if len(obs_list.observations) > 0:
-        new_goal += "\twire {} = {} ;\n".format(wire_name, VBuild.build_and([rename_dot("{}_{} ".format(obs.id, suffix)) for obs in obs_list.get_observation_list()]))
+class Solver:
+    """Checks the candidates of one case (base or inductive) in one solver process, through smtio.py,
+    the library yosys-smtbmc is built on. prod.smt is built and loaded once and unrolled like
+    `yosys-smtbmc --noinit -t L:L+1` (inductive invariants: -t 1 / -t 1:2). Each check() only adds a
+    goal for the candidates that are still alive, so the solver keeps what it learned."""
 
-    replaced_goal = False
-    prod = ""
-    GOAL_DECL = re.compile(rf"^\s*wire\s+{re.escape(wire_name)}\s*=")
-    with open(specific_env.target_path() / "prod_verification.temp", "r") as f:
-        lines = f.readlines()
-        for line in lines:
-            if GOAL_DECL.match(line):
-                assert not replaced_goal, "Goal of the verification should only be replaced once"
-                prod += new_goal
-                replaced_goal = True
-            else: 
-                prod += line
-    assert replaced_goal, "Check that replace happened as expected"
-    specific_env.add_file("prod_verification.temp", prod)
-
-
-    # 2. run the BMC to get a ctx or pass
-    log("Verification")
-    verifMode="yosys-smt"
-    targetName = CONF.prodCircuitTemplate.replace(".temp", "")
-    assert verifMode == "yosys-smt", "The only supported mode"
-    if verifMode == "yosys-smt":
-        log(f"Verification with {verifMode}")
+    @typechecked
+    def __init__(self, specific_env: VerificationEnvironment, case_name: str, invariant: ObservationList, vcd_analyzer: VCDAnalyzer):
+        self.suffix = "provable_inv" if CONF.do_inductive_invariant_verification else "trg"
+        self.top = targetName = CONF.prodCircuitTemplate.replace(".temp", "")
+        self.vcd_analyzer = vcd_analyzer
         log("SMTLib encoding")
         ## Create smtlib encoding with yosys
         time3 = datetime.now()
         yosys_cmd_manager = YosysCommandManager(logfile = specific_env.target_path() / "log_file.log")
         yosys_cmd_manager.add_read_slang(["{}/.../*.v".format(specific_env.target_str()), "{}/.../*.sv".format(specific_env.target_str()), "{}/prod_verification.temp".format(specific_env.target_str()), "-I", "{}/...".format(specific_env.target_str())], top=targetName)
-
+        # Nothing asserts the candidate wires anymore: without keep, opt removes their drivers
+        yosys_cmd_manager.add_string_pass("setattr -set keep 1 {}/w:*_{}".format(targetName, self.suffix))
         yosys_cmd_manager.add_proc_no_rom()
         yosys_cmd_manager.add_flattening()
         yosys_cmd_manager.add_string_pass("clockgate2ce")
@@ -689,65 +624,97 @@ def verify(specific_env: VerificationEnvironment, trgObservations: ObservationLi
         for yosys_pass in CONF.yosysSMTPreprocessing:
             yosys_cmd_manager.add_string_pass(yosys_pass)
         yosys_cmd_manager.add_split_cells_pass()
-        yosys_cmd_manager.export_to_smt2("{}/{}.smt".format(specific_env.target_str(), targetName), with_wires=True)
+        yosys_cmd_manager.export_to_smt2("{}/{}.smt".format(specific_env.target_str(), targetName), with_wires=CONF.dump_vcd)
         script_path = "{}/yosys-verification.script".format(specific_env.target_str())
         yosys_cmd_manager.run_from_script(script_path)
  
         time4 = datetime.now()
         logtimefile("\n\t\tTime for generating prod.smt: "+ str((time4- time3).seconds))
-        log("Bounded model checking")
-        cmd = [CONF.yosysBMCPath, "-s", CONF.yosysBMCSolver]
-        assert filtertype == "delayedcheck", "The only filtertype that is implemented"
-        # both checks are delayed until after the lookahead
-        # This ensures that assertions are only checked when the CYCLE_NUM == CONF.lookAhead
-        if CONF.do_inductive_invariant_verification:
-            if case_name == "base":
-                cmd += ["-t", "1"]
-            elif case_name == "inductive":
-                cmd += ["-t", "1:2"]
-            else:
-                assert False, "case must be base or inductive"
-        else:
-            cmd += ["-t", "{}:{}".format(int(CONF.lookAhead), int(CONF.lookAhead) + 1)]
-        
-        cmd += ["--dump-vlogtb" , "{}/{}_tb.v".format(specific_env.target_str(), targetName)] 
-        cmd += ["--dump-smtc", "{}/{}_smtc".format(specific_env.target_str(), targetName)]
-        cmd += ["--dump-vcd", str(vcd_analyzer.give_file_name())]
-        cmd += ["--noinit"]
-        if first_run:
-            cmd += ["--presat"]
-            cmd += ["--track-assumes"]
-            cmd += ["--minimize-assumes"]
-        else:
-            cmd += ["--noincr"]
-        cmd += ["--noprogress"]
 
-        cmd += ["{}/{}.smt".format(specific_env.target_str(), targetName)]
-        output = run_process(cmd, CONF.verbose_verification, env = bmc_env())
-        time5 = datetime.now()
-        logtimefile("\n\t\tTime for BMC: "+ str((time5 - time4).seconds))
+        # smtio.py lies next to yosys-smtbmc; this is how yosys-smtbmc finds it
+        bmc_dir = os.path.dirname(os.path.realpath(shutil.which(CONF.yosysBMCPath)))
+        sys.path += [bmc_dir + "/share/python3", bmc_dir + "/../share/yosys/python3"]
+        import smtio
+        self.MkVcd = smtio.MkVcd
+        os.environ["PATH"] = bmc_env()["PATH"]
+        opts = smtio.SmtOpts()
+        opts.solver, opts.timeinfo = CONF.yosysBMCSolver, False
+        self.smt = smtio.SmtIo(opts=opts)
+        if CONF.track_assumes:
+            self.smt.smt2_options[":produce-unsat-assumptions"] = "true"
+        with open("{}/{}.smt".format(specific_env.target_str(), targetName)) as f:
+            for line in f:
+                self.smt.write(line)
 
-        if "Status: PREUNSAT" in output:
-            msg = (f"The assumptions of the {case_name} case are unsatisfiable (yosys-smtbmc reported PREUNSAT).\n")
-            log("Verification aborted: assumptions are unsatisfiable")
+        # Base case: the candidates must hold at step 0. Inductive case: assumed at step 0, checked at step 1.
+        self.goal_step = 1 if case_name == "inductive" else 0
+        self.steps = 1 + (self.goal_step if CONF.do_inductive_invariant_verification else int(CONF.lookAhead))
+        for k in range(self.steps):
+            self.smt.write(f"(declare-fun s{k} () |{targetName}_s|)")
+            self.smt.write(f"(assert (and (|{targetName}_h| s{k}) (not (|{targetName}_is| s{k}))))")
+            if k > 0:
+                self.smt.write(f"(assert (|{targetName}_t| s{k - 1} s{k}))")
+            if not CONF.track_assumes:
+                self.smt.write(f"(assert (|{targetName}_u| s{k}))")
+        # Literals assumed in every check: with --trackAssumes one per assume statement (like
+        # yosys-smtbmc --track-assumes), and in the inductive case one per candidate at step 0
+        self.count = 0
+        tracked = self.smt.modinfo[targetName].assumes.items() if CONF.track_assumes else []
+        self.assumes = {desc: self.literal(" ".join(f"(|{u}| s{k})" for k in range(self.steps))) for u, desc in tracked}
+        self.hyp = {obs.id: self.literal(self.wire(obs.id, 0)) for obs in invariant.get_observation_list()} if case_name == "inductive" else {}
+        self.smt.smt2_assumptions = {**self.assumes, **{f"{id}_{self.suffix} at step 0": lit for id, lit in self.hyp.items()}}
+        if self.smt.check_sat() == "unsat":  # = yosys-smtbmc --presat
+            msg = f"The assumptions of the {case_name} case are unsatisfiable"
+            msg += ", these conflict:\n\t" + "\n\t".join(self.smt.get_unsat_assumptions(minimize=True)) if CONF.track_assumes else " (--trackAssumes shows which ones conflict)"
             logfile("\n\t" + msg)
-            print(msg)
-            exit(1)
+            self.close()
+            exit(msg)
 
-        elif "Status: FAILED" in output:
-            tb_file = "{}/{}_tb.v".format(specific_env.target_str(), targetName)
-            log("Verification FAILED")
-            vcd_analyzer.split_left_right()
-            export_counter_example(tb_file, vcd_analyzer)
-            tb_file_path = Path(tb_file)
-            tb_file_path.unlink()
-            return "FAIL", obs_list
+    def literal(self, terms: str) -> str:
+        """A new Boolean literal that implies all terms"""
+        self.count += 1
+        lit = "|literal {}|".format(self.count)
+        self.smt.write(f"(declare-fun {lit} () Bool)")
+        self.smt.write(f"(assert (=> {lit} (and true {terms})))")
+        return lit
 
-        elif "Status: PASSED" in output:
-            log("Verification PASSED")
-            return "PASS", obs_list
-        else:
-            print("Unknown verification result")
-            exit(1)
+    def wire(self, id: str, step: int) -> str:
+        return "(|{}_n {}| s{})".format(self.top, rename_dot("{}_{}".format(id, self.suffix)).lstrip("\\"), step)
 
+    @typechecked
+    def check(self, ids: List[str]) -> List[str]:
+        """[] if all candidates in ids hold, otherwise the ones that are false in the counterexample"""
+        vcd_file = self.vcd_analyzer.give_file_name()  # trace_N.vcd belongs to the Nth loop, as before
+        wires = [self.wire(id, self.goal_step) for id in ids]
+        goal = self.literal("(not (and true {}))".format(" ".join(wires)))
+        self.smt.smt2_assumptions = dict(enumerate([goal, *self.assumes.values()] + [self.hyp[id] for id in ids if id in self.hyp]))
+        if self.smt.check_sat(["sat", "unsat"]) == "unsat":
+            return []
+        self.write_counterexample(vcd_file)
+        failing = [id for id, value in zip(ids, self.smt.get_list(wires)) if value == "false"]
+        print(f"Candidates fail at step {self.goal_step}, differing: {failing}")
+        return failing
 
+    def write_counterexample(self, vcd_file: Path):
+        """counterexamples/N_left and N_right with the register values at step 0, and with --dumpVcd
+        the VCD yosys-smtbmc --dump-vcd wrote (without memories), split into left/right"""
+        info = self.smt.modinfo[self.top]
+        registers = [n for n in sorted(info.registers) if not n.startswith("$")]
+        values = self.smt.get_net_bin_list(self.top, [[n] for n in registers], "s0")
+        export_counter_example({n: int(bits, 2) for n, bits in zip(registers, values)}, self.vcd_analyzer)
+        if not CONF.dump_vcd:
+            return
+        nets = [n for n in sorted(info.wsize) if not n.startswith("$")]
+        with open(vcd_file, "w") as f:
+            vcd = self.MkVcd(f)
+            for n in nets:
+                vcd.add_net([self.top, n], info.wsize[n])
+            for k in range(self.steps):
+                vcd.set_time(k)
+                for n, bits in zip(nets, self.smt.get_net_bin_list(self.top, [[n] for n in nets], f"s{k}")):
+                    vcd.set_net([self.top, n], bits)
+            vcd.set_time(self.steps)
+        self.vcd_analyzer.split_left_right()
+
+    def close(self):
+        self.smt.p_close()  # needed: smtio kills the whole process group if it is deleted with the solver running

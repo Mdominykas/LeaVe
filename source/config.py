@@ -81,6 +81,11 @@ class ConfCls:
 
     minimize_failing_assumptions = True
 
+    # On unsatisfiable assumptions, say which ones conflict (slower checks); also --trackAssumes
+    track_assumes: bool = False
+    # Write a VCD of every counterexample (exports all wires, so loading and each counterexample get slower); also --dumpVcd
+    dump_vcd: bool = False
+
     def set(self, name, value):
         options = {
             'selfCompositionEquality': ['==', '==='],

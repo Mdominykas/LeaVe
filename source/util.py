@@ -71,32 +71,9 @@ def inv2str(invariant):
 
 
 
-def parse_parts(prefix, line):
-    if prefix in line:
-        # remove the prefix
-        start = line.find(prefix)
-        rest = line[start + len(prefix):]
-
-        # Extract the signal name
-        name_end = rest.find('=')
-        name = rest[:name_end].strip()
-        # print("name =", name)
-
-        # Extract the part after '=' and parse the binary constant
-        assign_part = line.split('=')[1].strip().rstrip(';')
-
-        # Split into width and binary value like "24'b0001..."
-        width_part, binary_part = assign_part.split("'b")
-        # print("binary_part = ", binary_part)
-        bit_width = int(width_part)
-        value = int(binary_part, 2)
-        return name, value
-    else:
-        return None
-
-
 exported_cnt = 0
-def export_counter_example(tb_file, vcd_analyzer):
+def export_counter_example(initial_values, vcd_analyzer):
+    # initial_values: register -> value at step 0, e.g. {"left.core.reg": 5}
     global exported_cnt
 
     counter_example_folder = CONF.outFolder + "/counterexamples/"
@@ -108,22 +85,10 @@ def export_counter_example(tb_file, vcd_analyzer):
     log(f"Exporting counterexample with number {exported_cnt}")
 
 
-    lefts, rights = [], []
-    with open(tb_file, "r") as file:
-        for line in file:
-            prt = parse_parts("left.", line)
-            if prt is not None:
-                lefts.append(prt)
-
-            prt = parse_parts("right.", line)
-            if prt is not None:
-                rights.append(prt)
-
-
-    for (suffix, arr) in [("_left", lefts), ("_right", rights)]:
+    for (suffix, side) in [("_left", "left."), ("_right", "right.")]:
         file_name = counter_example_folder + str(vcd_analyzer.get_current_number()) + suffix
         with open(file_name, "w") as file:
-            data = dict(arr)
+            data = {name[len(side):]: value for name, value in initial_values.items() if name.startswith(side)}
             json.dump(data, file, indent=4)
 
     exported_cnt += 1

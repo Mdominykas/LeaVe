@@ -15,8 +15,8 @@ from datetime import datetime
 
 from config import CONF
 from preprocessing import preprocessing
-from verification import verify
-from counterexample_checking import VCDAnalyzer, run_counterexample
+from verification import Solver
+from counterexample_checking import VCDAnalyzer
 from invariant import doesContainAllObservations, initInvariant
 from invariant import refineInvariant
 from verification_environment import VerificationEnvironment
@@ -27,7 +27,7 @@ def find_invariant_greatest_fixed_point(base_ver_env: VerificationEnvironment, i
     dropped_invariants = []
     timers = [datetime.now()]
     for (case_name, specific_env) in [("base", base_ver_env), ("inductive", ind_ver_env)]:
-        first_run = True
+        solver = Solver(specific_env, case_name, invariant, vcd_analyzer)
         while not invariant.is_empty():
             ctr = vcd_analyzer.get_future_number()
             logfile("\nBegin the {}th loop...\n".format(ctr))
@@ -35,15 +35,10 @@ def find_invariant_greatest_fixed_point(base_ver_env: VerificationEnvironment, i
             print(f"Checking the {case_name} case")
             logfile(f"\nChecking the {case_name} case...\n")
 
-            verifStatus, inv = verify(specific_env, invariant, case_name, delayed_check_str, vcd_analyzer, first_run)
+            diffInvList = solver.check([obs.id for obs in invariant.get_observation_list()])
 
-            first_run = False
-
-            if verifStatus == "FAIL":
+            if diffInvList:
                 print(f"The {case_name} case is not satisfied!")
-
-                diffInvList = run_counterexample(vcd_analyzer, inv)
-                assert diffInvList != [], "Nothing was learned from a counterexample"
                 dropped_invariants += diffInvList
                 
                 logfile(f"  The {case_name} step is not satisfied!\n" + "\tthe difference set of invariant is:\n------\n"+ "\n".join(diffInvList)+"\n------\n")
@@ -52,10 +47,12 @@ def find_invariant_greatest_fixed_point(base_ver_env: VerificationEnvironment, i
 
                 if not CONF.do_inductive_invariant_verification and not doesContainAllObservations(invariant, target_observations):
                     logfile("Target observations are no longer part of invariant. Breaking early")
+                    solver.close()
                     return False, []
             else:
                 logfile(f"  The {case_name} case is satisfied!\n")
                 break
+        solver.close()
         timers.append(datetime.now())
     start_time = timers[0]
     base_time = timers[1]
@@ -90,6 +87,8 @@ def main():
                          default='clk', help="Clock Signal Name")
     optparser.add_option("--usePredictor", action="store_true", dest="usePredictor", default=False, help="Enable the predictor")
     optparser.add_option("--validateInductiveStateInvariants", action="store_true", dest="validateInductiveStateInvariants", default=False, help="Check only i")
+    optparser.add_option("--trackAssumes", action="store_true", dest="trackAssumes", default=False, help="If the assumptions are unsatisfiable, say which ones conflict (makes checks slower)")
+    optparser.add_option("--dumpVcd", action="store_true", dest="dumpVcd", default=False, help="Write a VCD of every counterexample (slower)")
 
     (options, args) = optparser.parse_args()
 
@@ -116,6 +115,10 @@ def main():
         config_update: Dict = yaml.safe_load(f)
     for var, value in config_update.items():
         CONF.set(var, value)
+    if options.trackAssumes:
+        CONF.track_assumes = True
+    if options.dumpVcd:
+        CONF.dump_vcd = True
 
     check_bmc_solver()
 

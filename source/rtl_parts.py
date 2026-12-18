@@ -30,6 +30,6 @@ class RTLMemory:
         
     @typechecked
     def to_invariant(self, i: int) -> Observation:
-        new_name = self.id + "_" + str(i)
+        new_name = "{}[{}]".format(self.id, i)   # element select, so no expanded per-word wire is needed
         attrs = [ObservationAtom(new_name, self.width)]
         return Observation(new_name, "1", attrs)

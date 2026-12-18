@@ -115,8 +115,8 @@ def regs_mems(top: str, slang_args: list[str]) -> tuple[list[Memory], list[Entry
 
     def per_leaf(name, t, path):
         t = t.canonicalType
-        if t.isIntegral:                                     # vectors, packed structs/arrays, enums, int
-            add_variable(name, t, path)
+        if t.isIntegral:  # vectors, packed structs/arrays, enums, int
+            add_integral(name, t, path)
         elif t.isUnpackedArray and t.hasFixedRange:
             r = t.fixedRange
             for i in range(r.lower, r.upper + 1):
@@ -151,7 +151,7 @@ def regs_mems(top: str, slang_args: list[str]) -> tuple[list[Memory], list[Entry
         name = path[len(prefix):]
         t = sym.type.canonicalType
         if t.isIntegral:
-            add_variable(name, t.bitWidth, path)
+            add_integral(name, t, path)
         elif (t.isUnpackedArray and t.hasFixedRange and t.fixedRange.lower == 0
               and t.arrayElementType.canonicalType.isIntegral):
             assert name not in seen, f"{name} listed twice"

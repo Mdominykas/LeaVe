@@ -23,11 +23,18 @@ def initInvariant(common_env: VerificationEnvironment, filtertype) -> tuple[List
     invariant: ObservationList = ObservationList(combined_name = "trg_equiv")
     to_expand = []
 
+    flat = {e["array"] for e in CONF.expandArrays}
     for mem in memories:
         if mem.id in CONF.memoryList:
             continue
 
         to_expand.append(mem.to_to_expand())
+        if mem.id.split(".")[-1] in flat:
+            continue
+        for i in range(mem.size):
+            obs = mem.to_invariant(i)
+            if not any(fnmatchcase(obs.id, p) for p in CONF.invariantExclude):
+                invariant.add_observation(obs)
         # for i in range(mem.size):
         #     invariant.add_observation(mem.to_invariant(i))
        

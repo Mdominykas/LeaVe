@@ -669,6 +669,7 @@ class Solver:
             logfile("\n\t" + msg)
             self.close()
             exit(msg)
+        logtimefile("\n\t\tTime for loading prod.smt into the solver: "+ str((datetime.now() - time4).seconds))
 
     def literal(self, terms: str) -> str:
         """A new Boolean literal that implies all terms"""
@@ -684,15 +685,20 @@ class Solver:
     @typechecked
     def check(self, ids: List[str]) -> List[str]:
         """[] if all candidates in ids hold, otherwise the ones that are false in the counterexample"""
-        vcd_file = self.vcd_analyzer.give_file_name()  # trace_N.vcd belongs to the Nth loop, as before
+        vcd_file = self.vcd_analyzer.give_file_name()
+        time1 = datetime.now()
         wires = [self.wire(id, self.goal_step) for id in ids]
         goal = self.literal("(not (and true {}))".format(" ".join(wires)))
         self.smt.smt2_assumptions = dict(enumerate([goal, *self.assumes.values()] + [self.hyp[id] for id in ids if id in self.hyp]))
-        if self.smt.check_sat(["sat", "unsat"]) == "unsat":
+        result = self.smt.check_sat(["sat", "unsat"])
+        time2 = datetime.now()
+        logtimefile("\n\t\tTime for BMC: "+ str((time2 - time1).seconds))
+        if result == "unsat":
             return []
         self.write_counterexample(vcd_file)
         failing = [id for id, value in zip(ids, self.smt.get_list(wires)) if value == "false"]
         print(f"Candidates fail at step {self.goal_step}, differing: {failing}")
+        logtimefile("\n\t\tTime for analyzing counterexample: "+ str((datetime.now() - time2).seconds))
         return failing
 
     def write_counterexample(self, vcd_file: Path):

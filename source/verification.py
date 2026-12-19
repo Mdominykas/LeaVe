@@ -657,12 +657,12 @@ class Solver:
             if not CONF.track_assumes:
                 self.smt.write(f"(assert (|{targetName}_u| s{k}))")
         # Literals assumed in every check: with --trackAssumes one per assume statement (like
-        # yosys-smtbmc --track-assumes), and in the inductive case one per candidate at step 0
+        # yosys-smtbmc --track-assumes), and in the inductive case one for all candidates at step 0
         self.count = 0
         tracked = self.smt.modinfo[targetName].assumes.items() if CONF.track_assumes else []
         self.assumes = {desc: self.literal(" ".join(f"(|{u}| s{k})" for k in range(self.steps))) for u, desc in tracked}
-        self.hyp = {obs.id: self.literal(self.wire(obs.id, 0)) for obs in invariant.get_observation_list()} if case_name == "inductive" else {}
-        self.smt.smt2_assumptions = {**self.assumes, **{f"{id}_{self.suffix} at step 0": lit for id, lit in self.hyp.items()}}
+        self.active = self.hypothesis([obs.id for obs in invariant.get_observation_list()])
+        self.smt.smt2_assumptions = {**{"the candidates at step 0": lit for lit in self.active}, **self.assumes}
         if self.smt.check_sat() == "unsat":  # = yosys-smtbmc --presat
             msg = f"The assumptions of the {case_name} case are unsatisfiable"
             msg += ", these conflict:\n\t" + "\n\t".join(self.smt.get_unsat_assumptions(minimize=True)) if CONF.track_assumes else " (--trackAssumes shows which ones conflict)"
@@ -671,6 +671,7 @@ class Solver:
             exit(msg)
         logtimefile("\n\t\tTime for loading prod.smt into the solver: "+ str((datetime.now() - time4).seconds))
 
+    @typechecked
     def literal(self, terms: str) -> str:
         """A new Boolean literal that implies all terms"""
         self.count += 1
@@ -679,17 +680,28 @@ class Solver:
         self.smt.write(f"(assert (=> {lit} (and true {terms})))")
         return lit
 
+    @typechecked
     def wire(self, id: str, step: int) -> str:
         return "(|{}_n {}| s{})".format(self.top, rename_dot("{}_{}".format(id, self.suffix)).lstrip("\\"), step)
+
+    @typechecked
+    def hypothesis(self, ids: List[str]) -> List[str]:
+        """Inductive case: ONE literal for all candidates in ids at step 0, not one per candidate: every
+        assumption is a decision level of its own, and yices kept backjumping into thousands of them"""
+        return [self.literal(" ".join(self.wire(id, 0) for id in ids))] if self.goal_step == 1 else []
+
 
     @typechecked
     def check(self, ids: List[str]) -> List[str]:
         """[] if all candidates in ids hold, otherwise the ones that are false in the counterexample"""
         vcd_file = self.vcd_analyzer.give_file_name()
         time1 = datetime.now()
+        for lit in self.active:  # the previous check's literals: switch them off for good
+            self.smt.write(f"(assert (not {lit}))")
         wires = [self.wire(id, self.goal_step) for id in ids]
         goal = self.literal("(not (and true {}))".format(" ".join(wires)))
-        self.smt.smt2_assumptions = dict(enumerate([goal, *self.assumes.values()] + [self.hyp[id] for id in ids if id in self.hyp]))
+        self.active = [*self.hypothesis(ids), goal]
+        self.smt.smt2_assumptions = dict(enumerate([*self.active, *self.assumes.values()]))
         result = self.smt.check_sat(["sat", "unsat"])
         time2 = datetime.now()
         logtimefile("\n\t\tTime for BMC: "+ str((time2 - time1).seconds))
@@ -701,6 +713,7 @@ class Solver:
         logtimefile("\n\t\tTime for analyzing counterexample: "+ str((datetime.now() - time2).seconds))
         return failing
 
+    @typechecked
     def write_counterexample(self, vcd_file: Path):
         """counterexamples/N_left and N_right with the register values at step 0, and with --dumpVcd
         the VCD yosys-smtbmc --dump-vcd wrote (without memories), split into left/right"""

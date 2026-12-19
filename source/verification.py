@@ -659,6 +659,7 @@ class Solver:
         # Literals assumed in every check: with --trackAssumes one per assume statement (like
         # yosys-smtbmc --track-assumes), and in the inductive case one for all candidates at step 0
         self.count = 0
+        self.scoped = False  # True while the last check's push/pop scope is open
         tracked = self.smt.modinfo[targetName].assumes.items() if CONF.track_assumes else []
         self.assumes = {desc: self.literal(" ".join(f"(|{u}| s{k})" for k in range(self.steps))) for u, desc in tracked}
         self.active = self.hypothesis([obs.id for obs in invariant.get_observation_list()])
@@ -669,6 +670,9 @@ class Solver:
             logfile("\n\t" + msg)
             self.close()
             exit(msg)
+        # The candidates at the goal step, internalized once here: what yices first internalizes inside a
+        # check's push/pop scope is dropped at its pop. The first check switches this literal off.
+        self.active.append(self.literal(" ".join(self.wire(obs.id, self.goal_step) for obs in invariant.get_observation_list())))
         logtimefile("\n\t\tTime for loading prod.smt into the solver: "+ str((datetime.now() - time4).seconds))
         self.stats = self.read_stats()
 
@@ -711,11 +715,23 @@ class Solver:
         """[] if all candidates in ids hold, otherwise the ones that are false in the counterexample"""
         vcd_file = self.vcd_analyzer.give_file_name()
         time1 = datetime.now()
+        if self.scoped:  # the previous check's facts
+            self.smt.write("(pop 1)")
         for lit in self.active:  # the previous check's literals: switch them off for good
             self.smt.write(f"(assert (not {lit}))")
         wires = [self.wire(id, self.goal_step) for id in ids]
-        goal = self.literal("(not (and true {}))".format(" ".join(wires)))
-        self.active = [*self.hypothesis(ids), goal]
+        if CONF.hypothesis_as_facts:
+            # Facts, not assumptions (like the old --noincr runs): what yices learns from "the candidates
+            # hold at step 0" then becomes plain left = right facts. The next check pops them; yices
+            # drops its learned clauses at every pop but keeps the last values as its starting point.
+            self.smt.write("(push 1)")
+            if self.goal_step == 1:
+                self.smt.write("(assert (and true {}))".format(" ".join(self.wire(id, 0) for id in ids)))
+            self.smt.write("(assert (not (and true {})))".format(" ".join(wires)))
+            self.active, self.scoped = [], True
+        else:
+            goal = self.literal("(not (and true {}))".format(" ".join(wires)))
+            self.active = [*self.hypothesis(ids), goal]
         self.smt.smt2_assumptions = dict(enumerate([*self.active, *self.assumes.values()]))
         result = self.smt.check_sat(["sat", "unsat"])
         time2 = datetime.now()

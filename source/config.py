@@ -85,6 +85,8 @@ class ConfCls:
     track_assumes: bool = False
     # Write a VCD of every counterexample (exports all wires, so loading and each counterexample get slower); also --dumpVcd
     dump_vcd: bool = False
+    # Check the candidates (inductive case: at step 0) and the goal as facts inside push/pop, not as assumptions
+    hypothesis_as_facts: bool = True
 
     def set(self, name, value):
         options = {

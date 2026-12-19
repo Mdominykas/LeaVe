@@ -656,6 +656,19 @@ class Solver:
                 self.smt.write(f"(assert (|{targetName}_t| s{k - 1} s{k}))")
             if not CONF.track_assumes:
                 self.smt.write(f"(assert (|{targetName}_u| s{k}))")
+        # Inductive case: a candidate that is a whole memory flattened by expandArrays (imem_flat =
+        # {imem[1023], ..., imem[0]}) is checked as left = right on the SMT arrays. Through the flat wire's
+        # 1024 one-word reads, yices links each read of the memory to the words one lemma at a time.
+        flat = {e["var"]: e for e in CONF.expandArrays if "var" in e}
+        mems = self.smt.modinfo[targetName].memories
+        self.arrays = {}
+        for obs in invariant.get_observation_list() if self.goal_step == 1 else []:
+            path, _, var = obs.attrs[0].value.strip().rpartition(".") if len(obs.attrs) == 1 else ("", "", "")
+            mem = (path + "." if path else "") + flat[var]["array"] if var in flat else ""
+            info = mems.get("left." + mem)  # (address bits, width, ...)
+            if obs.cond == "1" and info and (2 ** info[0], info[1]) == (int(flat[var]["j"]), int(flat[var]["i"])):
+                self.arrays[obs.id] = mem
+        logfile("".join(f"\n\t{id} is checked as the SMT arrays left.{m} = right.{m}\n" for id, m in self.arrays.items()))
         # Literals assumed in every check: with --trackAssumes one per assume statement (like
         # yosys-smtbmc --track-assumes), and in the inductive case one for all candidates at step 0
         self.count = 0
@@ -687,6 +700,8 @@ class Solver:
 
     @typechecked
     def wire(self, id: str, step: int) -> str:
+        if id in self.arrays:
+            return "(= (|{0}_m left.{1}| s{2}) (|{0}_m right.{1}| s{2}))".format(self.top, self.arrays[id], step)
         return "(|{}_n {}| s{})".format(self.top, rename_dot("{}_{}".format(id, self.suffix)).lstrip("\\"), step)
 
     STATS = ["conflicts", "decisions", "boolean-propagations", "restarts", "egraph-final-checks",

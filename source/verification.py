@@ -670,6 +670,7 @@ class Solver:
             self.close()
             exit(msg)
         logtimefile("\n\t\tTime for loading prod.smt into the solver: "+ str((datetime.now() - time4).seconds))
+        self.stats = self.read_stats()
 
     @typechecked
     def literal(self, terms: str) -> str:
@@ -683,6 +684,20 @@ class Solver:
     @typechecked
     def wire(self, id: str, step: int) -> str:
         return "(|{}_n {}| s{})".format(self.top, rename_dot("{}_{}".format(id, self.suffix)).lstrip("\\"), step)
+
+    STATS = ["conflicts", "decisions", "boolean-propagations", "restarts", "egraph-final-checks",
+             "egraph-interface-lemmas", "array-update1-axioms", "array-update2-axioms"]
+    # yices zeroes these at every check-sat (start_search), so they count the last check only;
+    # the other STATS count since yices started
+    PER_CHECK = {"conflicts", "decisions", "restarts", "egraph-final-checks", "egraph-interface-lemmas"}
+
+
+    def read_stats(self) -> dict:
+        """yices' counters from (get-info :all-statistics), see PER_CHECK; {} for other solvers"""
+        if CONF.yosysBMCSolver != "yices":
+            return {}
+        self.smt.write("(get-info :all-statistics)")
+        return {k: float(v) for k, v in re.findall(r":([a-z0-9-]+) ([0-9.]+)", self.smt.read())}
 
     @typechecked
     def hypothesis(self, ids: List[str]) -> List[str]:
@@ -705,6 +720,10 @@ class Solver:
         result = self.smt.check_sat(["sat", "unsat"])
         time2 = datetime.now()
         logtimefile("\n\t\tTime for BMC: "+ str((time2 - time1).seconds))
+        stats = self.read_stats()
+        if stats:
+            logtimefile("\n\t\tSolver work: " + ", ".join(f"{k} {stats[k] - (0 if k in self.PER_CHECK else self.stats.get(k, 0)):.0f}" for k in self.STATS if k in stats) + f", memory {stats.get('mem-usage', 0):.0f} MB")
+        self.stats = stats
         if result == "unsat":
             return []
         self.write_counterexample(vcd_file)

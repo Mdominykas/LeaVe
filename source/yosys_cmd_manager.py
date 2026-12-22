@@ -31,7 +31,7 @@ class StringYosysCommand(YosysCommand):
 class YosysSMTCommandManager:
     def __init__(self, yosys_smtbmc_path):
         self.options = []
-        self.set_solver("yices")
+        self.set_solver(CONF.yosysBMCSolver)
         self.set_no_init()
         self.yosys_smtbmc_path = yosys_smtbmc_path
 

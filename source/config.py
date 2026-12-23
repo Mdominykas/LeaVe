@@ -87,6 +87,9 @@ class ConfCls:
     dump_vcd: bool = False
     # Check the candidates (inductive case: at step 0) and the goal as facts inside push/pop, not as assumptions
     hypothesis_as_facts: bool = True
+    # Products of two non-constant terms at least this many bits wide become an uninterpreted function, the same in both
+    # copies (0: none); see Solver.mul_as_uf
+    mul_as_uf: int = 32
 
     def set(self, name, value):
         options = {

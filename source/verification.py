@@ -640,11 +640,12 @@ class Solver:
         opts = smtio.SmtOpts()
         opts.solver, opts.timeinfo = CONF.yosysBMCSolver, False
         self.smt = smtio.SmtIo(opts=opts)
+        self.mul_widths = set()  # see mul_as_uf
         if CONF.track_assumes:
             self.smt.smt2_options[":produce-unsat-assumptions"] = "true"
         with open("{}/{}.smt".format(specific_env.target_str(), targetName)) as f:
             for line in f:
-                self.smt.write(line)
+                self.smt.write(self.mul_as_uf(line) if CONF.mul_as_uf and "(bvmul " in line else line)
 
         # Base case: the candidates must hold at step 0. Inductive case: assumed at step 0, checked at step 1.
         self.goal_step = 1 if case_name == "inductive" else 0
@@ -717,6 +718,23 @@ class Solver:
             return {}
         self.smt.write("(get-info :all-statistics)")
         return {k: float(v) for k, v in re.findall(r":([a-z0-9-]+) ([0-9.]+)", self.smt.read())}
+
+    def mul_as_uf(self, line: str) -> str:
+        """A product of two non-constant terms of at least CONF.mul_as_uf bits in prod.smt (the core's multiplier,
+        cv32e40s_mult: int_result = $signed(op_a) * $signed(op_b), 34 bits) becomes the uninterpreted function
+        |mul W|, the same in both copies. Equal operands then give equal products right away, while proving that
+        the two copies' bit-level multipliers agree (what a check without counterexample, like the last one,
+        needs) can take the solver hours. A proof stays valid for the real multiplier; a counterexample can rely
+        on a product the real multiplier never gives, which costs at most a candidate that would have held."""
+        stmt = self.smt.parse(line.split(";")[0])  # (define-fun |prod#N| ((state |prod_s|)) (_ BitVec W) (bvmul a b))
+        body, width = stmt[-1], stmt[-2][-1]
+        if body[0] != "bvmul" or int(width) < CONF.mul_as_uf or any(isinstance(arg, str) and arg.startswith("#") for arg in body[1:]):
+            return line  # times a constant, or narrow like (state == 1) * cnt in DIV_CYCLES_LEFT: exact
+        if width not in self.mul_widths:  # unroll=False: smtio's unrolling (used for bitwuzla) fails on it
+            self.mul_widths.add(width)
+            self.smt.write(f"(declare-fun |mul {width}| ((_ BitVec {width}) (_ BitVec {width})) (_ BitVec {width}))", unroll=False)
+        body[0] = f"|mul {width}|"
+        return self.smt.unparse(stmt)
 
     @typechecked
     def hypothesis(self, ids: List[str]) -> List[str]:

@@ -696,7 +696,7 @@ class Solver:
         self.count += 1
         lit = "|literal {}|".format(self.count)
         self.smt.write(f"(declare-fun {lit} () Bool)")
-        self.smt.write(f"(assert (=> {lit} (and true {terms})))")
+        self.smt.write(f"(assert (=> {lit} (and true true {terms})))")
         return lit
 
     @typechecked

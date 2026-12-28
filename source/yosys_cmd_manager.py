@@ -179,7 +179,7 @@ class YosysCommandManager:
     @typechecked
     def add_opt(self, silent: bool = True):
         # before, it had -keepdc. That might be useful for cv32e40s
-        self.cmds.append(StringYosysCommand(make_silent("opt", silent, self.logfile)))
+        self.cmds.append(StringYosysCommand(make_silent(CONF.yosysOpt, silent, self.logfile)))
 
     def add_techmap(self):
         self.cmds.append(StringYosysCommand("techmap"))

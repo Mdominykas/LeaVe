@@ -28,6 +28,7 @@ class ConfCls:
     yosysCtxCycle = "cycle"
     yosysCtxClock = "clock"
     yosysCtxUUT = "UUT"
+    yosysOpt: str = "opt"
     yosysCtxDisplayAtEdge : bool = True
 
     # iverilog and vpp

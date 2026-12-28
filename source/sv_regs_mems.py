@@ -39,6 +39,8 @@ Entry = tuple[str, int]                 # name, width
 
 @typechecked
 def _compile(slang_argv: list[str]) -> tuple[driver.Driver, ast.Compilation]:
+    if not any(a.startswith("--timescale") for a in slang_argv):
+        slang_argv = slang_argv + ["--timescale", "1ns/1ns"]
     print("running slang with arguments: ", slang_argv)
     assert not any(c.isspace() for a in slang_argv for c in a), "arguments must not contain spaces"
     d = driver.Driver()
